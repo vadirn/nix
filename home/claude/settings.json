@@ -210,6 +210,7 @@
     },
     "filesystem": {
       "allowWrite": [
+        "~/.agent-browser",
         "~/.bun",
         "~/.cache",
         "~/.cargo",
