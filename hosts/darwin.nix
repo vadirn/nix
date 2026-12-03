@@ -66,6 +66,7 @@
       "oven-sh/bun/bun"
       "anomalyco/tap/opencode-v2"
       "portless"
+      "agent-browser"
     ];
     casks = [
       "1password-cli"

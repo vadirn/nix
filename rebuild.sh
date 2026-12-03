@@ -9,6 +9,14 @@ sudo darwin-rebuild switch --flake ~/nix
 echo "Upgrading outdated brew formulae..."
 brew upgrade --formula
 
+# agent-browser drives its own Chrome for Testing, which `agent-browser install`
+# downloads. Some releases download it again even when that build is present
+# (vercel-labs/agent-browser#1712), so run it only when no build is installed.
+if ! compgen -G "$HOME/.agent-browser/browsers/chrome-*" >/dev/null; then
+  echo "Installing agent-browser's Chrome..."
+  agent-browser install
+fi
+
 echo "Installing Claude plugins..."
 claude plugin install typescript-lsp
 claude plugin install rust-analyzer-lsp
