@@ -1,0 +1,13 @@
+{
+  "title": "Skipped-row call",
+  "modules": {
+    "API": ["+ await worker", "+ await audit"],
+    "Worker": ["await audit"],
+    "Audit": ["Persist event"]
+  },
+  "calls": [
+    ["API", "wait", "Worker"],
+    ["Worker", "wait", "Audit"],
+    ["API", "wait", "Audit"]
+  ]
+}
