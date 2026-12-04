@@ -1,0 +1,26 @@
+{
+  "title": "PR 192 wiring",
+  "modules": {
+    "Claude Code \u00b7 settings.json": [
+      "- Stop: dispatch Hooky",
+      "+ Stop: await Hooky",
+      "+ Prompt: await Hooky"
+    ],
+    "Codex \u00b7 hooks.json": ["+ Prompt: await Hooky", "+ Stop: await Hooky"],
+    "Hooky \u00b7 Claude handler list": [
+      "+ Prompt: await hint",
+      "+ Stop: await hint",
+      "Stop: dispatch sound"
+    ],
+    "Hooky \u00b7 Codex handler list": ["+ Prompt: await hint", "+ Stop: await hint"],
+    "Claude Stop sound": ["Play asynchronously"],
+    "Hint adapter": ["Prompt: supply context", "Stop: request continuation"]
+  },
+  "calls": [
+    ["Claude Code \u00b7 settings.json", "wait", "Hooky \u00b7 Claude handler list"],
+    ["Codex \u00b7 hooks.json", "wait", "Hooky \u00b7 Codex handler list"],
+    ["Hooky \u00b7 Claude handler list", "dispatch", "Claude Stop sound"],
+    ["Hooky \u00b7 Claude handler list", "wait", "Hint adapter"],
+    ["Hooky \u00b7 Codex handler list", "wait", "Hint adapter"]
+  ]
+}
