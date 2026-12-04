@@ -75,7 +75,6 @@
       "raycast"
       "imageoptim"
       "firefox"
-      "ghostty"
       "zed"
       "pearcleaner"
       "orbstack"
@@ -95,7 +94,7 @@
   system.defaults = {
     dock.autohide = true;
     dock.persistent-apps = [
-      "/Applications/Ghostty.app"
+      "/Applications/Rex.app"
       "/Applications/Claude.app"
       "/Applications/ChatGPT.app"
       "/Applications/MacWhisper.app"

@@ -154,7 +154,7 @@
         ./claude.nix
         ./codex.nix
         ./opencode.nix
-        ./ghostty.nix
+        ./rex.nix
         ./lazygit.nix
         ./micro.nix
       ];
