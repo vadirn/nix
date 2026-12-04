@@ -10,7 +10,6 @@ ROOT="${ROOT:-$HOME/nix}"
 
 # Format: "<path-under-$HOME>|<path-under-$ROOT>"
 LINKS=(
-  ".agents/scripts/ghostty-claude-split.applescript|home/agents/scripts/ghostty-claude-split.applescript"
   ".local/bin/skills-add|home/agents/scripts/skills-add.sh"
   ".local/bin/build-claude-md|home/claude/build-claude-md.sh"
   ".local/bin/sync-agents|home/agents/scripts/sync-agents.sh"

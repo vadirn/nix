@@ -16,7 +16,7 @@ Personal macOS system config. Three areas: a Nix flake that declaratively manage
 
 ## Nix / home-manager
 
-`flake.nix` is the entry point. `home/` holds all home-manager modules: packages, dotfiles, zsh, git (SSH signing, global hooks), tmux, starship, yazi, Ghostty, lazygit, micro, and delta with a Catppuccin Mocha theme.
+`flake.nix` is the entry point. `home/` holds all home-manager modules: packages, dotfiles, zsh, git (SSH signing, global hooks), tmux, starship, yazi, Rex, lazygit, micro, and delta with a Catppuccin Mocha theme. Rex, the terminal, has no Homebrew cask: install it once per Mac from the DMG at https://www.superlogical.com/rex/docs/installation, and it updates itself. Nix links only its keybindings, `home/rex-init.lua`; fonts and themes are set in Rex's Settings.
 
 `rebuild.sh` is the single command that runs `darwin-rebuild switch`, installs Zed/browser plugins, syncs agent symlinks, and installs npm globals.
 
