@@ -6,5 +6,6 @@ in {
   # and hooky runs the handlers listed in hooky/hooks.json. Both are linked out
   # of the store, so an edit takes effect without a rebuild.
   home.file.".codex/hooks.json".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/codex/hooks.json";
+  home.file.".codex/hooks/direnv-env.py".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/codex/hooks/direnv-env.py";
   xdg.configFile."hooky/codex/hooks.json".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/codex/hooky/hooks.json";
 }
