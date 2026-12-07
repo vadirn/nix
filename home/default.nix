@@ -157,6 +157,7 @@
         ./rex.nix
         ./lazygit.nix
         ./micro.nix
+        ./crux-backup-pull.nix
       ];
     };
   };
