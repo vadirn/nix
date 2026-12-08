@@ -33,6 +33,7 @@
             ngrok
             ruby
             ast-grep
+            just
             # Rust toolchain, from nixpkgs rather than rustup. Store paths are
             # immutable and the generation roots them, so these cannot dangle
             # the way the Homebrew rustup shims did: `~/.cargo/bin/*` were
