@@ -18,11 +18,11 @@
 
 <!-- Steps a reviewer can follow by hand. -->
 
-<!-- optional: a user-facing change -->
+<!-- optional: a change a user can run or see -->
 
 ## 🎬 Before / after
 
-<!-- One screencast of the behaviour before this PR, then after it. -->
+<!-- What a user ran or saw until this PR, and what they get now: a Before and an After part, or a Before | After table for several behaviours. Add a screencast for a visual change. -->
 
 <!-- /optional -->
 
