@@ -208,11 +208,29 @@
         git for-each-ref --format='%(refname:short) %(upstream:track) %(worktreepath)' refs/heads \
           | awk '$2 == "[gone]" && $3 == "" { print $1 }' \
           | xargs -I B git branch -D "B"
+        echo '--- deleting local branches of merged pull requests ---'
+        # A squash merge keeps a branch's commits off the default branch.
+        # A push from a sandbox may record no upstream. So ask GitHub instead:
+        # a branch whose tip is a merged PR's head holds nothing that PR left out.
+        # A branch still on origin stays, such as main after a release PR.
+        local merged b sha
+        if command -v gh >/dev/null \
+          && merged=$(gh pr list --state merged --limit 1000 \
+            --json headRefName,headRefOid --jq '.[] | "\(.headRefName) \(.headRefOid)"'); then
+          git for-each-ref --format='%(refname:short) %(objectname) %(worktreepath)' refs/heads \
+            | awk 'NF == 2' \
+            | while read -r b sha; do
+                git show-ref -q --verify "refs/remotes/origin/$b" && continue
+                grep -qxF "$b $sha" <<< "$merged" && git branch -D "$b"
+              done
+        else
+          echo 'skipped: gh could not list merged pull requests.'
+        fi
         echo '--- deleting local branches already on the default branch ---'
         # Leftovers of a copied or renamed branch: no upstream, no worktree, and
         # merging them into origin's default branch leaves its tree unchanged.
-        # The tree check also catches squash-merged commits, which ancestry misses.
-        local base default b
+        # The tree check also catches a squash merge whose lines no later commit rewrote.
+        local base default
         if base=$(git rev-parse -q --verify refs/remotes/origin/HEAD); then
           default=$(git symbolic-ref --short refs/remotes/origin/HEAD)
           git for-each-ref --format='%(refname:short) %(upstream) %(worktreepath)' refs/heads \
