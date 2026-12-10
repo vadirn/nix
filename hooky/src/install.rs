@@ -1,5 +1,5 @@
 //! `hooky settings` and `hooky install`: the first prints the hooks block
-//! `config::settings_block` builds; the second puts it into a harness's
+//! `settings::block` builds; the second puts it into a harness's
 //! settings file.
 //!
 //! - **Only `hooks` changes:** the new block replaces the bytes of the file's
@@ -22,6 +22,7 @@ use serde_json::{Map, Value};
 
 use crate::config;
 use crate::harness::Harness;
+use crate::settings;
 
 /// `hooky settings`: prints the hooks block that hands each event in the hooks
 /// file at `config` to the binary at `bin`.
@@ -71,7 +72,7 @@ pub fn install_cmd(config: &Path, harness: Harness, bin: &str, target: &Path) ->
 /// printed to stderr.
 fn block(config: &Path, harness: Harness, bin: &str) -> Result<Value, String> {
     let (block, warnings) =
-        config::load(config).and_then(|cfg| config::settings_block(&cfg, bin, harness))?;
+        config::load(config).and_then(|cfg| settings::block(&cfg, bin, harness))?;
     for w in warnings {
         eprintln!("hooky: warning: {w}");
     }

@@ -21,6 +21,7 @@ mod merge;
 mod record;
 mod run;
 mod select;
+mod settings;
 mod shell;
 mod state;
 
