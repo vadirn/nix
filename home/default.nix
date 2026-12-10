@@ -124,6 +124,9 @@
       # see this PATH. Its handler lists are linked in home/claude.nix and
       # home/codex.nix.
       home.file.".local/bin/hooky".source = "${hooky}/bin/hooky";
+      # `just hooky` replaces the link with a copy built from a checkout; the
+      # next switch puts this build back rather than stopping at the copy.
+      home.file.".local/bin/hooky".force = true;
       # hooky was called route, and kept its logs and handler switches in
       # ~/.local/state/route. Move them once, before the hooky link exists, so
       # no hook event can create an empty state folder first.
