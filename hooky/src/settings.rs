@@ -1,6 +1,8 @@
 //! The entry hooky puts in a harness's settings: one hook per event that hands
 //! the event to hooky, with the matcher, timeout and failure rule that let the
 //! harness start hooky only when a handler can run, and wait for its answer.
+//! `calls_hooky` tells such an entry from any other hook, so the command it
+//! writes and the one install recognises stay in one place.
 
 use serde_json::{Map, Value, json};
 
@@ -118,6 +120,24 @@ fn shell_word(s: &str) -> String {
     }
 }
 
+/// Whether `cmd` is an entry hooky generates for `event`: one shell word
+/// naming a file called `hooky`, an optional `--harness NAME`, then the
+/// event. A command that runs hooky through another program is not one.
+pub fn calls_hooky(cmd: &str, event: &str) -> bool {
+    let Some(mut rest) = cmd.strip_suffix(event).and_then(|r| r.strip_suffix(' ')) else {
+        return false;
+    };
+    if let Some((head, name)) = rest.rsplit_once(" --harness ")
+        && !name.contains(' ')
+    {
+        rest = head;
+    }
+    let one_word = !rest.contains(char::is_whitespace)
+        || ((rest.starts_with('\'') || rest.starts_with("~/'")) && rest.ends_with('\''));
+    let bin = rest.trim_end_matches('\'');
+    one_word && (bin == "hooky" || bin.ends_with("/hooky"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,5 +180,34 @@ mod tests {
         let (block, warnings) = block(&cfg, "hooky", Harness::Claude).unwrap();
         assert!(block["hooks"]["PreToolUse"][0].get("matcher").is_none());
         assert_eq!(warnings.len(), 1);
+    }
+
+    #[test]
+    fn hooky_commands_are_told_from_others() {
+        assert!(calls_hooky("~/.local/bin/hooky PreToolUse", "PreToolUse"));
+        assert!(calls_hooky("/opt/hooky --harness codex Stop", "Stop"));
+        assert!(calls_hooky("~/'my apps/hooky' Stop", "Stop"));
+        assert!(calls_hooky("hooky Stop", "Stop"));
+        assert!(!calls_hooky("/opt/hooky Stop", "PreToolUse"));
+        assert!(!calls_hooky("bash ~/.claude/hooks/router Stop", "Stop"));
+        assert!(!calls_hooky(
+            "~/.local/bin/trinket-git-message",
+            "PreToolUse"
+        ));
+        assert!(!calls_hooky("python3 /opt/hooky Stop", "Stop"));
+    }
+
+    #[test]
+    fn install_recognises_every_command_the_block_writes() {
+        let cfg = parse(SAMPLE).unwrap();
+        for harness in [Harness::Claude, Harness::Codex, Harness::Opencode] {
+            for bin in ["/bin/hooky", "~/my tools/hooky", "/opt/it's/hooky"] {
+                let (block, _) = block(&cfg, bin, harness).unwrap();
+                for (event, entries) in block["hooks"].as_object().unwrap() {
+                    let cmd = entries[0]["hooks"][0]["command"].as_str().unwrap();
+                    assert!(calls_hooky(cmd, event), "{cmd}");
+                }
+            }
+        }
     }
 }

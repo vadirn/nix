@@ -145,7 +145,7 @@ fn foreign_hooks(old: &Value, new: &Value) -> Vec<String> {
         for h in handlers(entries) {
             match h.get("command").and_then(Value::as_str) {
                 _ if own.contains(&h) => {}
-                Some(cmd) if calls_hooky(cmd, event) => {}
+                Some(cmd) if settings::calls_hooky(cmd, event) => {}
                 Some(cmd) => found.push(format!("{event}: {cmd}")),
                 None => found.push(format!("{event}: {h}")),
             }
@@ -162,24 +162,6 @@ fn handlers(entries: &Value) -> impl Iterator<Item = &Value> {
             .into_iter()
             .flatten()
     })
-}
-
-/// Whether `cmd` is an entry hooky generates for `event`: one shell word
-/// naming a file called `hooky`, an optional `--harness NAME`, then the
-/// event. A command that runs hooky through another program is not one.
-fn calls_hooky(cmd: &str, event: &str) -> bool {
-    let Some(mut rest) = cmd.strip_suffix(event).and_then(|r| r.strip_suffix(' ')) else {
-        return false;
-    };
-    if let Some((head, name)) = rest.rsplit_once(" --harness ")
-        && !name.contains(' ')
-    {
-        rest = head;
-    }
-    let one_word = !rest.contains(char::is_whitespace)
-        || ((rest.starts_with('\'') || rest.starts_with("~/'")) && rest.ends_with('\''));
-    let bin = rest.trim_end_matches('\'');
-    one_word && (bin == "hooky" || bin.ends_with("/hooky"))
 }
 
 /// `text` with its top-level `hooks` value, at `raw`, replaced by `hooks`, or
@@ -283,21 +265,6 @@ fn changes(old: &Value, new: &Value) -> Vec<String> {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn hooky_commands_are_told_from_others() {
-        assert!(calls_hooky("~/.local/bin/hooky PreToolUse", "PreToolUse"));
-        assert!(calls_hooky("/opt/hooky --harness codex Stop", "Stop"));
-        assert!(calls_hooky("~/'my apps/hooky' Stop", "Stop"));
-        assert!(calls_hooky("hooky Stop", "Stop"));
-        assert!(!calls_hooky("/opt/hooky Stop", "PreToolUse"));
-        assert!(!calls_hooky("bash ~/.claude/hooks/router Stop", "Stop"));
-        assert!(!calls_hooky(
-            "~/.local/bin/trinket-git-message",
-            "PreToolUse"
-        ));
-        assert!(!calls_hooky("python3 /opt/hooky Stop", "Stop"));
-    }
 
     #[test]
     fn an_entry_install_writes_is_its_own_whatever_the_binary_is_called() {
