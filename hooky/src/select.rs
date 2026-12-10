@@ -20,9 +20,7 @@ pub struct Selected {
 
 impl Selected {
     pub fn timeout(&self) -> f64 {
-        self.handler
-            .timeout
-            .unwrap_or_else(|| event::default_timeout(&self.id.event))
+        self.handler.timeout_on(&self.id.event)
     }
 }
 

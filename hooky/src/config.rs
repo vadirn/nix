@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::event;
 use crate::guards;
 
 #[derive(Debug, Clone)]
@@ -34,6 +35,16 @@ pub struct Handler {
     /// Seconds, as written; `None` takes the event's default.
     pub timeout: Option<f64>,
     pub is_async: bool,
+}
+
+impl Handler {
+    /// Seconds this handler may run on `event`: its own timeout, else the
+    /// event's default. hooky's watchdog and the settings entry's timeout both
+    /// add their margin to this one number.
+    pub fn timeout_on(&self, event: &str) -> f64 {
+        self.timeout
+            .unwrap_or_else(|| event::default_timeout(event))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

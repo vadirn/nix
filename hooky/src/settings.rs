@@ -58,7 +58,7 @@ pub fn block(cfg: &Config, bin: &str, harness: Harness) -> Result<(Value, Vec<St
         let sync_max = handlers
             .iter()
             .filter(|h| !h.is_async)
-            .map(|h| h.timeout.unwrap_or_else(|| event::default_timeout(event)))
+            .map(|h| h.timeout_on(event))
             .fold(None, |acc: Option<f64>, t| {
                 Some(acc.map_or(t, |a| a.max(t)))
             });
