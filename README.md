@@ -83,7 +83,7 @@ OpenCode has no command hooks in its settings, so a plugin, `home/opencode/plugi
 - **Can't start:** a hooky that cannot start, or takes longer than 12 seconds, denies the call.
 - **Why this hook:** it is the one that sees the whole command. OpenCode's permission hook gets the command already split into subcommands.
 - **No settings:** `settings` and `install` refuse `--harness opencode`, and the wiring check leaves it out.
-- **Console:** `Hooky Console.app` shows two harnesses and skips OpenCode's log lines.
+- **Console:** `Hooky Console.app` shows OpenCode's log lines in a space of their own ([hooky-console](#hooky-console)).
 
 ## hooky-console
 
