@@ -4,17 +4,12 @@
 //! event JSON on stdin; OpenCode's plugin calls `hooky --harness opencode
 //! PreToolUse` the same way. hooky picks the handlers that harness's hooks file
 //! lists for the event, runs them in parallel, answers once, and appends one
-//! JSONL line to the shared log.
-//!
-//! A failure of hooky itself (a panic, a bad hooks file, its own deadline)
-//! blocks on PreToolUse and lets every other event through: a broken guard
-//! path must not silently allow tool calls, and a block on Stop could loop.
-//! A failing handler stays a non-blocking error, as Claude Code treats it.
-//! Whatever ends hooky early (a signal, a panic, its deadline) kills the sync
-//! handlers still running; async handlers are detached and keep going.
+//! JSONL line to the shared log. `failsafe` says what hooky does when it
+//! fails itself.
 
 mod config;
 mod event;
+mod failsafe;
 mod guards;
 mod harness;
 mod install;
@@ -23,18 +18,16 @@ mod merge;
 mod run;
 mod shell;
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::exit;
-use std::sync::atomic::{AtomicI32, Ordering};
-use std::sync::{Mutex, OnceLock};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use chrono::{Local, SecondsFormat};
 use serde_json::{Value, json};
 
 use config::Selected;
+use failsafe::{emit, fail};
 use harness::Harness;
 use merge::Answer;
 
@@ -67,65 +60,6 @@ usage: hooky [--harness NAME] [--config PATH] [--state PATH] [--log-dir PATH] <E
 /// How long hooky waits, after answering, for async handlers to take their
 /// payload before it exits and closes their stdin.
 const ASYNC_FEED_WAIT: Duration = Duration::from_millis(500);
-
-static EVENT: OnceLock<String> = OnceLock::new();
-/// Exit code of the response already written, or -1 before then.
-static EMITTED: AtomicI32 = AtomicI32::new(-1);
-static EMIT: Mutex<()> = Mutex::new(());
-
-/// Writes the response once. The watchdog and the panic hook race the main
-/// thread here, and only the first writer counts.
-fn emit(stdout: &[u8], stderr: &[u8], code: i32) {
-    let _guard = EMIT.lock().unwrap_or_else(|p| p.into_inner());
-    if EMITTED.load(Ordering::SeqCst) >= 0 {
-        return;
-    }
-    let mut out = std::io::stdout().lock();
-    let _ = out.write_all(stdout);
-    let _ = out.flush();
-    let mut err = std::io::stderr().lock();
-    let _ = err.write_all(stderr);
-    let _ = err.flush();
-    EMITTED.store(code, Ordering::SeqCst);
-}
-
-/// hooky itself failed, so the handlers' verdict is unknown. On PreToolUse the
-/// call is denied with the failure as the reason; elsewhere it goes ahead with
-/// a non-blocking error. If the answer was already written, it stands.
-fn fail(msg: &str) -> ! {
-    let event = EVENT.get().map(String::as_str).unwrap_or("");
-    let code = if event::fails_closed(event) { 2 } else { 1 };
-    emit(b"", format!("hooky: {msg}\n").as_bytes(), code);
-    run::kill_running();
-    exit(EMITTED.load(Ordering::SeqCst))
-}
-
-/// Takes the running handlers down with hooky, then dies of the same signal.
-/// Each handler leads its own process group, so a signal sent to hooky or to
-/// hooky's group alone would leave them running.
-extern "C" fn on_signal(sig: libc::c_int) {
-    run::kill_running();
-    // SAFETY: signal(2) and raise(3) are async-signal-safe; with the default
-    // disposition restored, raise ends the process.
-    unsafe {
-        libc::signal(sig, libc::SIG_DFL);
-        libc::raise(sig);
-    }
-}
-
-fn forward_signals() {
-    for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
-        // SAFETY: installs a handler that only calls async-signal-safe
-        // functions. A caught signal reverts to the default in exec'd
-        // children, so handlers start with their usual dispositions.
-        unsafe {
-            libc::signal(
-                sig,
-                on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t,
-            );
-        }
-    }
-}
 
 struct Paths {
     config: PathBuf,
@@ -243,7 +177,7 @@ fn main() {
     // Know the event before anything can fail, so a broken invocation still
     // fails closed on PreToolUse.
     if let Some(last) = args.last().filter(|a| looks_like_event(a)) {
-        let _ = EVENT.set(last.clone());
+        failsafe::set_event(last);
     }
     match parse_args(&args) {
         Ok((paths, harness, Cmd::Hook(event))) => hook(&paths, harness, &event),
@@ -255,7 +189,7 @@ fn main() {
             println!("{USAGE}");
             exit(0)
         }
-        Err(msg) if EVENT.get().is_some() => fail(&msg),
+        Err(msg) if failsafe::has_event() => fail(&msg),
         Err(msg) => {
             eprintln!("hooky: {msg}\n{USAGE}");
             exit(1)
@@ -317,15 +251,7 @@ fn settings(paths: &Paths, harness: Harness, bin: &str) -> ! {
 }
 
 fn hook(paths: &Paths, harness: Harness, event: &str) -> ! {
-    std::panic::set_hook(Box::new(|info| {
-        // A guard's panic unwinds to guards::run, which reports that guard as
-        // a failed handler.
-        if guards::in_guard() {
-            return;
-        }
-        fail(&format!("internal error: {info}"))
-    }));
-    forward_signals();
+    failsafe::arm();
     let started = Instant::now();
     let now = Local::now();
 
@@ -354,10 +280,7 @@ fn hook(paths: &Paths, harness: Harness, event: &str) -> ! {
     // Every handler is killed at its own timeout, so overrunning the largest
     // one by a second means hooky itself is stuck.
     let budget = syncs.iter().map(Selected::timeout).fold(0.0, f64::max) + 1.0;
-    thread::spawn(move || {
-        thread::sleep(Duration::from_secs_f64(budget));
-        fail(&format!("no answer within {budget}s"));
-    });
+    failsafe::watchdog(budget);
 
     let mut feeds = Vec::new();
     let mut async_log = Vec::new();
