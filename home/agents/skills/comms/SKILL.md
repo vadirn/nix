@@ -68,6 +68,8 @@ elif "review":
 - **overdue_promise:** the user named a time for the next update or a deadline (A1, A3), and that time passed with no message.
 - **missing_checkin:** the last Friday passed with no answer from the user to the check-in question (A4, B8).
 
+Confirm each unanswered_request and overdue_promise finding before you report it. Slack search returns message text only, without attached files. So read the conversation from the request or promise to now with `slack_read_channel` or `slack_read_thread`, with `response_format: detailed`. A file the user attached counts as the promised result, such as a screencast or a document. Drop the finding when the user's later message or file delivers it.
+
 A working day follows Asia/Almaty time, Monday to Friday.
 
 Skip any day on which a bot message in the channel says the user has a day off. Keep the reason for the day off out of the report.
