@@ -1,11 +1,9 @@
-//! The hooks file hooky reads, the state file that switches handlers off, and
-//! the choice of handlers for one event.
+//! The hooks file hooky reads, and the choice of handlers for one event.
 //!
 //! The hooks file is Claude Code's own `{"hooks": {...}}` shape, so pasting its
 //! entries back into settings.json undoes hooky, and a whole settings.json
 //! loads as one: hooky ignores every top-level key except `hooks` and `hooky`.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -14,6 +12,7 @@ use crate::event::{self, MatchOn};
 use crate::guards::{self, Guard};
 use crate::harness::Harness;
 use crate::matcher::Matcher;
+use crate::state::{Disabled, HandlerId};
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -58,21 +57,6 @@ impl Default for LogSettings {
             max_input_chars: 500,
             max_output_chars: 2000,
         }
-    }
-}
-
-/// A handler's identity: the Handlers view and `state.json` name it by event,
-/// matcher and command, since one command can serve several events.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct HandlerId {
-    pub event: String,
-    pub matcher: String,
-    pub command: String,
-}
-
-impl HandlerId {
-    pub fn to_json(&self) -> Value {
-        json!({"event": self.event, "matcher": self.matcher, "command": self.command})
     }
 }
 
@@ -257,66 +241,6 @@ fn parse_log(v: &Value) -> Result<LogSettings, String> {
     Ok(s)
 }
 
-/// Handlers switched off by `state.json`, which the future Rune app owns.
-#[derive(Debug, Default)]
-pub struct Disabled(HashSet<HandlerId>);
-
-impl Disabled {
-    pub fn contains(&self, id: &HandlerId) -> bool {
-        self.0.contains(id)
-    }
-}
-
-/// Reads `{"disabled": [{"event", "matcher", "command"}]}`. A missing file
-/// disables nothing. So does a corrupt one, which also returns a note for the
-/// log: a broken state file must not take the guards down with it.
-pub fn load_state(path: &Path) -> (Disabled, Option<String>) {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Disabled::default(), None),
-        Err(e) => {
-            return (
-                Disabled::default(),
-                Some(format!("state {}: {e}", path.display())),
-            );
-        }
-    };
-    match parse_state(&text) {
-        Ok(d) => (d, None),
-        Err(e) => (
-            Disabled::default(),
-            Some(format!("state {}: {e}; nothing disabled", path.display())),
-        ),
-    }
-}
-
-fn parse_state(text: &str) -> Result<Disabled, String> {
-    let root: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
-    let mut set = HashSet::new();
-    let Some(list) = root.get("disabled") else {
-        return Ok(Disabled(set));
-    };
-    for entry in list.as_array().ok_or("`disabled` is not an array")? {
-        let field = |k: &str| {
-            entry
-                .get(k)
-                .and_then(Value::as_str)
-                .map(String::from)
-                .ok_or_else(|| format!("a `disabled` entry has no string `{k}`"))
-        };
-        set.insert(HandlerId {
-            event: field("event")?,
-            matcher: entry
-                .get("matcher")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            command: field("command")?,
-        });
-    }
-    Ok(Disabled(set))
-}
-
 /// The handlers Claude Code would run for this event, and the ones state.json
 /// switched off. Identical commands run once, as Claude Code runs them once.
 pub fn select(
@@ -494,6 +418,7 @@ fn shell_word(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state;
 
     const SAMPLE: &str = r#"{
       "permissions": {"allow": ["Read"]},
@@ -558,7 +483,7 @@ mod tests {
     #[test]
     fn state_switches_a_handler_off_by_event_matcher_and_command() {
         let cfg = parse(SAMPLE).unwrap();
-        let disabled = parse_state(
+        let disabled = state::parse(
             r#"{"disabled": [{"event": "PreToolUse", "matcher": "Bash", "command": "guard-b"}]}"#,
         )
         .unwrap();
@@ -566,20 +491,6 @@ mod tests {
         assert_eq!(commands(&sel), ["guard-a", "late"]);
         assert_eq!(skipped.len(), 1);
         assert_eq!(skipped[0].command, "guard-b");
-    }
-
-    #[test]
-    fn a_corrupt_state_file_disables_nothing_and_says_so() {
-        let dir = std::env::temp_dir().join(format!("hooky-state-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("state.json");
-        std::fs::write(&path, "{not json").unwrap();
-        let (d, note) = load_state(&path);
-        assert!(d.0.is_empty());
-        assert!(note.unwrap().contains("nothing disabled"));
-        let (d, note) = load_state(&dir.join("missing.json"));
-        assert!(d.0.is_empty() && note.is_none());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

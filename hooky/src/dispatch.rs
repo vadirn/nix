@@ -14,7 +14,7 @@ use crate::failsafe::{self, emit, fail};
 use crate::harness::Harness;
 use crate::merge::{self, Answer};
 use crate::run::{self, Outcome};
-use crate::{guards, log, record};
+use crate::{guards, log, record, state};
 
 /// How long hooky waits, after answering, for async handlers to take their
 /// payload before it exits and closes their stdin.
@@ -37,7 +37,7 @@ pub fn run(paths: &Paths, harness: Harness, event: &str) -> ! {
 
     let cfg = config::load(&paths.config).unwrap_or_else(|e| fail(&format!("hooks file {e}")));
     notes.extend(cfg.notes.iter().cloned());
-    let (disabled, note) = config::load_state(&paths.state);
+    let (disabled, note) = state::load(&paths.state);
     notes.extend(note);
     let (selected, skipped) =
         config::select(&cfg, event, &payload, &disabled).unwrap_or_else(|e| fail(&e));

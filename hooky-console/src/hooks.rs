@@ -2,7 +2,7 @@
 //! toggles file hooky reads on every event: the one file of hooky's this app
 //! writes.
 //!
-//! A handler's toggle key is hooky's (`hooky/src/config.rs`, `HandlerId`): its
+//! A handler's toggle key is hooky's (`hooky/src/state.rs`, `HandlerId`): its
 //! event, its group's matcher as written (`""` for a group with none), and its
 //! command. A built-in guard keeps its script command in the hooks file, and
 //! `hooky.builtins` maps that command to the guard, so one key serves both
@@ -144,7 +144,7 @@ pub struct Toggles {
 }
 
 impl Toggles {
-    /// Reads the file as hooky does (`config::parse_state`), but refuses what
+    /// Reads the file as hooky does (its `state::parse`), but refuses what
     /// hooky would read as nothing disabled, so a write never replaces a file
     /// it could not read without saying so.
     pub fn parse(text: &str) -> Result<Toggles, String> {

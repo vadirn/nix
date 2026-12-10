@@ -21,6 +21,7 @@ mod merge;
 mod record;
 mod run;
 mod shell;
+mod state;
 
 use std::process::exit;
 
