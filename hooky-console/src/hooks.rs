@@ -6,7 +6,7 @@
 //! event, its group's matcher as written (`""` for a group with none), and its
 //! command. A built-in guard keeps its script command in the hooks file, and
 //! `hooky.builtins` maps that command to the guard, so one key serves both
-//! (`config::select` skips a disabled id before it looks for a builtin).
+//! (`select::handlers` skips a disabled id before it looks for a builtin).
 //!
 //! The hooks file is hand-edited and never written here. `state.json` is
 //! written whole, to a temporary file renamed over it, so hooky never reads a

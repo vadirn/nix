@@ -20,6 +20,7 @@ mod matcher;
 mod merge;
 mod record;
 mod run;
+mod select;
 mod shell;
 mod state;
 
