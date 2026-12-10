@@ -45,9 +45,11 @@ fn main() {
     }
     match cli::parse(&args) {
         Ok((paths, harness, Cmd::Hook(event))) => hook(&paths, harness, &event),
-        Ok((paths, harness, Cmd::Settings { bin })) => settings(&paths, harness, &bin),
+        Ok((paths, harness, Cmd::Settings { bin })) => {
+            install::settings_cmd(&paths.config, harness, &bin)
+        }
         Ok((paths, harness, Cmd::Install { bin, settings })) => {
-            install(&paths, harness, &bin, &settings)
+            install::install_cmd(&paths.config, harness, &bin, &settings)
         }
         Err(msg) if msg.is_empty() => {
             println!("{}", cli::USAGE);
@@ -56,59 +58,6 @@ fn main() {
         Err(msg) if failsafe::has_event() => fail(&msg),
         Err(msg) => {
             eprintln!("hooky: {msg}\n{}", cli::USAGE);
-            exit(1)
-        }
-    }
-}
-
-fn install(paths: &Paths, harness: Harness, bin: &str, target: &std::path::Path) -> ! {
-    let result = config::load(&paths.config)
-        .and_then(|cfg| config::settings_block(&cfg, bin, harness))
-        .and_then(|(block, warnings)| {
-            for w in warnings {
-                eprintln!("hooky: warning: {w}");
-            }
-            install::install(target, &block["hooks"])
-        });
-    match result {
-        Ok(install::Done::Unchanged) => {
-            println!(
-                "hooky: {} already hands each event to hooky; nothing to write",
-                target.display()
-            );
-            exit(0)
-        }
-        Ok(install::Done::Wrote(changes)) => {
-            println!("hooky: wrote {}", target.display());
-            for c in changes {
-                println!("  {c}");
-            }
-            println!("{}", harness.reload_hint());
-            exit(0)
-        }
-        Err(e) => {
-            eprintln!("hooky: {e}");
-            exit(1)
-        }
-    }
-}
-
-fn settings(paths: &Paths, harness: Harness, bin: &str) -> ! {
-    let result =
-        config::load(&paths.config).and_then(|cfg| config::settings_block(&cfg, bin, harness));
-    match result {
-        Ok((block, warnings)) => {
-            for w in warnings {
-                eprintln!("hooky: warning: {w}");
-            }
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&block).expect("a Value serializes")
-            );
-            exit(0)
-        }
-        Err(e) => {
-            eprintln!("hooky: {e}");
             exit(1)
         }
     }
