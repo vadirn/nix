@@ -3,9 +3,8 @@
 //! JSONL is the record (decided 2026-11-16); a viewer may build an index from
 //! it and drop that index at will. Each line is built whole, newline included,
 //! and written with one `write` while hooky holds `flock` on the file, so lines
-//! from concurrent hooky processes never interleave. The log records tool
-//! input, which can carry secrets, so input and handler output are truncated,
-//! and day files past the retention age are deleted.
+//! from concurrent hooky processes never interleave. What a line says, and how
+//! far it is cut, is `record`'s; day files past the retention age are deleted.
 
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
@@ -15,38 +14,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, NaiveDate};
-use serde_json::Value;
 
 /// How long hooky waits for another writer's lock before it drops its line.
 /// A log line is never worth holding up a tool call.
 pub const LOCK_WAIT: Duration = Duration::from_millis(500);
-
-/// Cuts text to `max` characters and says how much it dropped.
-pub fn truncate(s: &str, max: usize) -> String {
-    let total = s.chars().count();
-    if total <= max {
-        return s.to_string();
-    }
-    let kept: String = s.chars().take(max).collect();
-    format!("{kept}…[+{} chars]", total - max)
-}
-
-/// The event's input text worth a log line: a Bash command, a file path, a
-/// prompt, or else the compact tool input.
-pub fn input_summary(payload: &Value) -> Option<String> {
-    if let Some(input) = payload.get("tool_input") {
-        for key in ["command", "file_path", "url", "query", "pattern"] {
-            if let Some(s) = input.get(key).and_then(Value::as_str) {
-                return Some(s.to_string());
-            }
-        }
-        return Some(input.to_string());
-    }
-    payload
-        .get("prompt")
-        .and_then(Value::as_str)
-        .map(String::from)
-}
 
 /// Appends one line, holding `flock` for the single write.
 pub fn append(
@@ -122,6 +93,7 @@ fn prune(dir: &Path, today: NaiveDate, retention_days: u32) {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+    use serde_json::Value;
     use std::path::PathBuf;
 
     fn scratch(name: &str) -> PathBuf {
@@ -132,21 +104,6 @@ mod tests {
 
     fn noon(y: i32, m: u32, d: u32) -> DateTime<Local> {
         Local.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap()
-    }
-
-    #[test]
-    fn truncation_keeps_the_head_and_counts_the_rest() {
-        assert_eq!(truncate("short", 10), "short");
-        assert_eq!(truncate("abcdefghij", 4), "abcd…[+6 chars]");
-        assert_eq!(truncate("ыыыы", 2), "ыы…[+2 chars]");
-    }
-
-    #[test]
-    fn input_summary_prefers_the_command() {
-        let p = serde_json::json!({"tool_input": {"command": "ls", "description": "list"}});
-        assert_eq!(input_summary(&p).as_deref(), Some("ls"));
-        let p = serde_json::json!({"prompt": "hi"});
-        assert_eq!(input_summary(&p).as_deref(), Some("hi"));
     }
 
     #[test]

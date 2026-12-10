@@ -52,7 +52,7 @@ pub const VIEWPORT: &str = "events-viewport";
 pub const ROWS: &str = "events-rows";
 
 /// Where hooky keeps its files, found as hooky finds them
-/// (`hooky/src/main.rs`), where this app keeps its index, and the hooky
+/// (`hooky/src/cli.rs`), where this app keeps its index, and the hooky
 /// binary replay runs: the one the harnesses run. `config` and `state` are
 /// Claude Code's; the other harnesses' sit beside them (`Harness::file`), so a
 /// check that points `--state` at a scratch directory keeps all of them there.

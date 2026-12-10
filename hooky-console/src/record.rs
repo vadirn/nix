@@ -3,7 +3,7 @@
 //! derived here, in one place: the event's verdict, each handler's short name,
 //! and each handler's note (its reason, context, rewrite or message).
 //!
-//! hooky writes the lines (`hooky/src/main.rs`, `hooky/src/log.rs`). Every
+//! hooky writes the lines (`hooky/src/record.rs`, `hooky/src/log.rs`). Every
 //! field is read as optional, so a line from an older or newer hooky still
 //! shows what it carries.
 

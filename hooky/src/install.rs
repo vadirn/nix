@@ -1,5 +1,6 @@
-//! `hooky install`: puts the hooks block `config::settings_block` builds into
-//! a harness's settings file.
+//! `hooky settings` and `hooky install`: the first prints the hooks block
+//! `config::settings_block` builds; the second puts it into a harness's
+//! settings file.
 //!
 //! - **Only `hooks` changes:** the new block replaces the bytes of the file's
 //!   top-level `hooks` value, so every other key keeps its formatting. A file
@@ -14,9 +15,68 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::process::exit;
 
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
+
+use crate::config;
+use crate::harness::Harness;
+
+/// `hooky settings`: prints the hooks block that hands each event in the hooks
+/// file at `config` to the binary at `bin`.
+pub fn settings_cmd(config: &Path, harness: Harness, bin: &str) -> ! {
+    match block(config, harness, bin) {
+        Ok(block) => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&block).expect("a Value serializes")
+            );
+            exit(0)
+        }
+        Err(e) => {
+            eprintln!("hooky: {e}");
+            exit(1)
+        }
+    }
+}
+
+/// `hooky install`: writes that block into the settings file `target` and
+/// reports what changed.
+pub fn install_cmd(config: &Path, harness: Harness, bin: &str, target: &Path) -> ! {
+    match block(config, harness, bin).and_then(|block| install(target, &block["hooks"])) {
+        Ok(Done::Unchanged) => {
+            println!(
+                "hooky: {} already hands each event to hooky; nothing to write",
+                target.display()
+            );
+            exit(0)
+        }
+        Ok(Done::Wrote(changes)) => {
+            println!("hooky: wrote {}", target.display());
+            for c in changes {
+                println!("  {c}");
+            }
+            println!("{}", harness.reload_hint());
+            exit(0)
+        }
+        Err(e) => {
+            eprintln!("hooky: {e}");
+            exit(1)
+        }
+    }
+}
+
+/// The settings block for the hooks file at `config`, its warnings already
+/// printed to stderr.
+fn block(config: &Path, harness: Harness, bin: &str) -> Result<Value, String> {
+    let (block, warnings) =
+        config::load(config).and_then(|cfg| config::settings_block(&cfg, bin, harness))?;
+    for w in warnings {
+        eprintln!("hooky: warning: {w}");
+    }
+    Ok(block)
+}
 
 /// What install did to the settings file.
 pub enum Done {
