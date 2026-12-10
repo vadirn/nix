@@ -22,11 +22,7 @@ use crate::matcher::Matcher;
 /// - **timeout**: the largest handler timeout plus a 2-second margin, so hooky
 ///   kills a slow handler and answers before Claude Code kills hooky.
 /// - **async**: set when every handler of the event is async.
-pub fn block(
-    cfg: &Config,
-    bin: &str,
-    harness: Harness,
-) -> Result<(Value, Vec<String>), String> {
+pub fn block(cfg: &Config, bin: &str, harness: Harness) -> Result<(Value, Vec<String>), String> {
     let mut hooks = Map::new();
     let mut warnings = Vec::new();
     let bin = match harness.flag() {

@@ -113,7 +113,8 @@ mod tests {
             handlers(&cfg, "PreToolUse", &pre("Bash"), &Disabled::default()).unwrap();
         assert_eq!(commands(&sel), ["guard-a", "guard-b", "late"]);
         assert!(skipped.is_empty());
-        let (sel, _) = handlers(&cfg, "PreToolUse", &pre("WebFetch"), &Disabled::default()).unwrap();
+        let (sel, _) =
+            handlers(&cfg, "PreToolUse", &pre("WebFetch"), &Disabled::default()).unwrap();
         assert_eq!(commands(&sel), ["web"]);
         let (sel, _) = handlers(&cfg, "PreToolUse", &pre("Edit"), &Disabled::default()).unwrap();
         assert!(sel.is_empty());
