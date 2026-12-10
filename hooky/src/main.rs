@@ -16,10 +16,14 @@ mod guards;
 mod harness;
 mod install;
 mod log;
+mod matcher;
 mod merge;
 mod record;
 mod run;
+mod select;
+mod settings;
 mod shell;
+mod state;
 
 use std::process::exit;
 

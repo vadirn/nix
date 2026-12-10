@@ -53,7 +53,7 @@ fn settings_file(h: Harness, home: &Path) -> Option<PathBuf> {
 
 /// Whether `cmd` is an entry hooky generates for `event`: one shell word
 /// naming a file called `hooky`, an optional `--harness NAME`, then the
-/// event. A copy of `calls_hooky` in `hooky/src/install.rs`, whose test
+/// event. A copy of `calls_hooky` in `hooky/src/settings.rs`, whose test
 /// cases its own test repeats.
 fn calls_hooky(cmd: &str, event: &str) -> bool {
     let Some(mut rest) = cmd.strip_suffix(event).and_then(|r| r.strip_suffix(' ')) else {

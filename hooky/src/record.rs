@@ -8,9 +8,11 @@
 use chrono::{DateTime, Local, SecondsFormat};
 use serde_json::{Value, json};
 
-use crate::config::{HandlerId, LogSettings, Selected};
+use crate::config::LogSettings;
 use crate::harness::Harness;
 use crate::merge::{self, Answer, Response};
+use crate::select::Selected;
+use crate::state::HandlerId;
 
 /// What one event's line says.
 pub struct Line<'a> {

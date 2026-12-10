@@ -9,12 +9,13 @@ use chrono::Local;
 use serde_json::Value;
 
 use crate::cli::Paths;
-use crate::config::{self, Selected};
+use crate::config;
 use crate::failsafe::{self, emit, fail};
 use crate::harness::Harness;
 use crate::merge::{self, Answer};
 use crate::run::{self, Outcome};
-use crate::{guards, log, record};
+use crate::select::{self, Selected};
+use crate::{guards, log, record, state};
 
 /// How long hooky waits, after answering, for async handlers to take their
 /// payload before it exits and closes their stdin.
@@ -37,10 +38,10 @@ pub fn run(paths: &Paths, harness: Harness, event: &str) -> ! {
 
     let cfg = config::load(&paths.config).unwrap_or_else(|e| fail(&format!("hooks file {e}")));
     notes.extend(cfg.notes.iter().cloned());
-    let (disabled, note) = config::load_state(&paths.state);
+    let (disabled, note) = state::load(&paths.state);
     notes.extend(note);
     let (selected, skipped) =
-        config::select(&cfg, event, &payload, &disabled).unwrap_or_else(|e| fail(&e));
+        select::handlers(&cfg, event, &payload, &disabled).unwrap_or_else(|e| fail(&e));
     let (asyncs, syncs): (Vec<Selected>, Vec<Selected>) =
         selected.into_iter().partition(|s| s.handler.is_async);
 
