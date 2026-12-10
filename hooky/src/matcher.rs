@@ -6,6 +6,11 @@ use regex::Regex;
 
 use crate::event;
 
+/// Whether the matcher as written matches everything: empty, or `*`.
+pub fn is_all(matcher: &str) -> bool {
+    matcher.is_empty() || matcher == "*"
+}
+
 /// A matcher compiled by Claude Code's rules: match-all, an exact list, or an
 /// unanchored regex.
 #[derive(Debug)]
@@ -17,7 +22,7 @@ pub enum Matcher {
 
 impl Matcher {
     pub fn compile(matcher: &str, event: &str) -> Result<Matcher, String> {
-        if matcher.is_empty() || matcher == "*" {
+        if is_all(matcher) {
             return Ok(Matcher::All);
         }
         let narrow = event::narrow_exact(event);

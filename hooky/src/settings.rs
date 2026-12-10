@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::config::{Config, Group, Handler};
 use crate::event::{self, MatchOn};
 use crate::harness::Harness;
-use crate::matcher::Matcher;
+use crate::matcher::{self, Matcher};
 
 /// The `hooks` block that hands every configured event to hooky: one entry
 /// per event, calling `<bin> <Event>`, or `<bin> --harness codex <Event>` in
@@ -41,10 +41,7 @@ pub fn block(cfg: &Config, bin: &str, harness: Harness) -> Result<(Value, Vec<St
                     entry.insert("matcher".into(), Value::String(m));
                 }
                 None => {
-                    if groups
-                        .iter()
-                        .any(|g| !matches!(g.matcher.as_str(), "" | "*"))
-                    {
+                    if groups.iter().any(|g| !matcher::is_all(&g.matcher)) {
                         warnings.push(format!(
                             "{event}: a matcher is not a plain list of names, so hooky runs on every {event}"
                         ));

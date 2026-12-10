@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::config::{Config, Handler};
 use crate::event::{self, MatchOn};
 use crate::guards::{self, Guard};
-use crate::matcher::Matcher;
+use crate::matcher::{self, Matcher};
 use crate::state::{Disabled, HandlerId};
 
 #[derive(Debug, Clone)]
@@ -39,10 +39,7 @@ pub fn handlers(
         MatchOn::Field(f) => Some(input.get(f).and_then(Value::as_str).unwrap_or("")),
         MatchOn::Ignored => None,
         MatchOn::Unknown => {
-            if let Some(g) = groups
-                .iter()
-                .find(|g| !matches!(g.matcher.as_str(), "" | "*"))
-            {
+            if let Some(g) = groups.iter().find(|g| !matcher::is_all(&g.matcher)) {
                 return Err(format!(
                     "hooky does not know which input field {event} matchers test, so it cannot apply `{}`",
                     g.matcher
