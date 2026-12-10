@@ -1,0 +1,30 @@
+{
+  "hooky": {
+    "log": {
+      "retention_days": 30,
+      "max_input_chars": 500,
+      "max_output_chars": 2000
+    },
+    "builtins": {
+      "bash ~/.claude/hooks/no-secrets.sh": "no-secrets",
+      "python3 ~/.claude/hooks/no-dangerous-rm.py": "no-dangerous-rm",
+      "python3 ~/.claude/hooks/no-dangerous.py": "no-dangerous",
+      "bash ~/.claude/hooks/quiet-override.sh": "quiet-override",
+      "bash ~/.claude/hooks/rg-glob-guard.sh": "rg-glob-guard"
+    }
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "bash ~/.claude/hooks/no-secrets.sh" },
+          { "type": "command", "command": "python3 ~/.claude/hooks/no-dangerous-rm.py" },
+          { "type": "command", "command": "python3 ~/.claude/hooks/no-dangerous.py" },
+          { "type": "command", "command": "bash ~/.claude/hooks/quiet-override.sh" },
+          { "type": "command", "command": "bash ~/.claude/hooks/rg-glob-guard.sh" }
+        ]
+      }
+    ]
+  }
+}
