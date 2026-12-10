@@ -38,7 +38,7 @@ Formatting is agent-driven, not automatic: `home/agents/skills/tools/autoformat/
 
 ## hooky
 
-The hook router for Claude Code and, with `--harness codex`, for Codex ([Codex](#codex)). `settings.json` gives each hook event one entry, `hooky <Event>`. hooky reads the event JSON on stdin, runs the handlers listed for that event in `home/claude/hooky/hooks.json` (linked to `~/.config/hooky/hooks.json`) in parallel, and gives Claude Code one answer. The hooks file uses Claude Code's own `{"hooks": ...}` shape, so pasting its entries back into `settings.json` undoes hooky.
+The hook router for Claude Code and, with `--harness codex` or `--harness opencode`, for Codex ([Codex](#codex)) and OpenCode ([OpenCode](#opencode)). `settings.json` gives each hook event one entry, `hooky <Event>`. hooky reads the event JSON on stdin, runs the handlers listed for that event in `home/claude/hooky/hooks.json` (linked to `~/.config/hooky/hooks.json`) in parallel, and gives Claude Code one answer. The hooks file uses Claude Code's own `{"hooks": ...}` shape, so pasting its entries back into `settings.json` undoes hooky.
 
 - **Answer:** when only one handler says anything, hooky passes its stdout, stderr and exit code through unchanged. When several do, hooky merges them. The strongest permission decision wins (deny > defer > ask > allow), every reason for it is kept, one per line, and added context is joined.
 - **Failure:** if hooky itself fails (a panic, a bad hooks file, a stuck run), it denies on PreToolUse and lets every other event through. A failing handler stays a non-blocking error, as Claude Code treats it. Whatever ends hooky early, a signal included, kills the handlers still running. Async handlers are detached and keep going.
@@ -73,6 +73,17 @@ The wiring check covers Codex's settings too. After each change to Codex's handl
 ```bash
 hooky --harness codex install
 ```
+
+### OpenCode
+
+OpenCode has no command hooks in its settings, so a plugin, `home/opencode/plugins/hooky/` (linked to `~/.config/opencode/plugins/hooky`), calls hooky instead. On each shell call's `tool.execute.before`, it sends `hooky --harness opencode PreToolUse` the JSON Claude Code would send for a Bash call. hooky reads OpenCode's handler list, `home/opencode/hooky/hooks.json` (linked to `~/.config/hooky/opencode/hooks.json`), and its own toggles, `~/.local/state/hooky/opencode/state.json`.
+
+- **Scope:** only the Bash guards, minus `pipe-allow`, which reads Claude Code's allow list. OpenCode's default policy allows every command already.
+- **Answer:** a deny throws, so the call never runs and the model sees the reason as the tool's error. A new command replaces the input, and OpenCode's own permission rules then check the replacement. The plugin cannot prompt, so `ask` and `defer` deny.
+- **Can't start:** a hooky that cannot start, or takes longer than 12 seconds, denies the call.
+- **Why this hook:** it is the one that sees the whole command. OpenCode's permission hook gets the command already split into subcommands.
+- **No settings:** `settings` and `install` refuse `--harness opencode`, and the wiring check leaves it out.
+- **Console:** `Hooky Console.app` shows OpenCode's log lines in a space of their own ([hooky-console](#hooky-console)).
 
 ## hooky-console
 

@@ -1,7 +1,10 @@
-//! The agent harness that calls hooky: Claude Code or Codex.
+//! The agent harness that calls hooky: Claude Code, Codex or OpenCode.
 //!
-//! Both send the same hook JSON and read the same answers, so one binary
-//! serves them; `--harness` names the caller. Each harness has its own hooks
+//! All three send the same hook JSON and read the same answers, so one binary
+//! serves them; `--harness` names the caller. Claude Code and Codex call hooky
+//! from their settings files. OpenCode has no command hooks: its plugin
+//! (`home/opencode/plugins/hooky`) translates each shell call into Claude
+//! Code's PreToolUse JSON and the answer back. Each harness has its own hooks
 //! file and state file, while the log is shared and each line names its
 //! harness.
 
@@ -11,6 +14,7 @@ use std::path::{Path, PathBuf};
 pub enum Harness {
     Claude,
     Codex,
+    Opencode,
 }
 
 impl Harness {
@@ -18,7 +22,10 @@ impl Harness {
         match s {
             "claude" => Ok(Harness::Claude),
             "codex" => Ok(Harness::Codex),
-            other => Err(format!("unknown harness {other}: expected claude or codex")),
+            "opencode" => Ok(Harness::Opencode),
+            other => Err(format!(
+                "unknown harness {other}: expected claude, codex or opencode"
+            )),
         }
     }
 
@@ -26,23 +33,27 @@ impl Harness {
         match self {
             Harness::Claude => "claude",
             Harness::Codex => "codex",
+            Harness::Opencode => "opencode",
         }
     }
 
     /// This harness's file `name` in hooky's directory `dir`: Claude's where
-    /// it was before hooky served two harnesses, Codex's in `codex/` beside it.
+    /// it was before hooky served more than one harness, each other one's in a
+    /// folder named for it beside it.
     pub fn file(self, dir: &Path, name: &str) -> PathBuf {
         match self {
             Harness::Claude => dir.join(name),
-            Harness::Codex => dir.join("codex").join(name),
+            other => dir.join(other.name()).join(name),
         }
     }
 
-    /// The settings file whose `hooks` hand each event to hooky.
-    pub fn settings_file(self, home: &Path) -> PathBuf {
+    /// The settings file whose `hooks` hand each event to hooky, or `None`
+    /// for OpenCode, whose plugin calls hooky and has no such file.
+    pub fn settings_file(self, home: &Path) -> Option<PathBuf> {
         match self {
-            Harness::Claude => home.join(".claude/settings.json"),
-            Harness::Codex => home.join(".codex/hooks.json"),
+            Harness::Claude => Some(home.join(".claude/settings.json")),
+            Harness::Codex => Some(home.join(".codex/hooks.json")),
+            Harness::Opencode => None,
         }
     }
 
@@ -55,6 +66,9 @@ impl Harness {
             Harness::Codex => {
                 "Codex asks you to trust new or changed entries: review them in /hooks."
             }
+            Harness::Opencode => {
+                "OpenCode loads its plugin at start; restart it to pick up changes."
+            }
         }
     }
 
@@ -64,6 +78,7 @@ impl Harness {
         match self {
             Harness::Claude => None,
             Harness::Codex => Some("--harness codex"),
+            Harness::Opencode => Some("--harness opencode"),
         }
     }
 
@@ -92,8 +107,19 @@ mod tests {
     }
 
     #[test]
-    fn only_the_two_names_parse() {
+    fn opencode_gets_its_own_folder_and_no_settings_file() {
+        let dir = Path::new("/c/hooky");
+        assert_eq!(
+            Harness::Opencode.file(dir, "hooks.json"),
+            Path::new("/c/hooky/opencode/hooks.json")
+        );
+        assert_eq!(Harness::Opencode.settings_file(Path::new("/h")), None);
+    }
+
+    #[test]
+    fn only_the_three_names_parse() {
         assert_eq!(Harness::parse("codex"), Ok(Harness::Codex));
-        assert!(Harness::parse("opencode").unwrap_err().contains("opencode"));
+        assert_eq!(Harness::parse("opencode"), Ok(Harness::Opencode));
+        assert!(Harness::parse("cursor").unwrap_err().contains("cursor"));
     }
 }

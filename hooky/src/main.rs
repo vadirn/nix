@@ -1,7 +1,8 @@
-//! hooky: the one hook entry per event, for Claude Code and Codex.
+//! hooky: the one hook entry per event, for Claude Code, Codex and OpenCode.
 //!
 //! The harness's settings call `hooky [--harness codex] <Event>` with the
-//! event JSON on stdin. hooky picks the handlers that harness's hooks file
+//! event JSON on stdin; OpenCode's plugin calls `hooky --harness opencode
+//! PreToolUse` the same way. hooky picks the handlers that harness's hooks file
 //! lists for the event, runs them in parallel, answers once, and appends one
 //! JSONL line to the shared log.
 //!
@@ -51,14 +52,16 @@ usage: hooky [--harness NAME] [--config PATH] [--state PATH] [--log-dir PATH] <E
              only its `hooks` value (default ~/.claude/settings.json, or
              ~/.codex/hooks.json for Codex); a hook there that does not call
              hooky stops it, and so does running from the Nix store without
-             --bin
+             --bin; OpenCode has no settings file, so neither command
+             serves it
 
-  --harness  claude (default) or codex: picks the default hooks and state
-             files, and names the harness in the log
+  --harness  claude (default), codex or opencode: picks the default hooks
+             and state files, and names the harness in the log
   --config   hooks file, Claude Code's {\"hooks\": ...} shape
-             (default ~/.config/hooky/hooks.json, codex/hooks.json for Codex)
+             (default ~/.config/hooky/hooks.json, <harness>/hooks.json for
+             the others)
   --state    handlers switched off (default ~/.local/state/hooky/state.json,
-             codex/state.json for Codex)
+             <harness>/state.json for the others)
   --log-dir  per-day JSONL logs, shared (default ~/.local/state/hooky/log)";
 
 /// How long hooky waits, after answering, for async handlers to take their
@@ -210,13 +213,24 @@ fn parse_args(args: &[String]) -> Result<(Paths, Harness, Cmd), String> {
         state: state.unwrap_or_else(|| harness.file(&state_dir, "state.json")),
         log_dir: log_dir.unwrap_or_else(|| state_dir.join("log")),
     };
+    let wants_settings = matches!(positional.as_slice(), [s] if s == "settings" || s == "install");
+    if wants_settings && harness.settings_file(&home()).is_none() {
+        return Err(format!(
+            "{} has no settings file to wire: its plugin calls hooky directly",
+            harness.name()
+        ));
+    }
     let cmd = match positional.as_slice() {
         [s] if s == "settings" && settings.is_none() => Cmd::Settings {
             bin: bin.map_or_else(own_path, Ok)?,
         },
         [s] if s == "install" => Cmd::Install {
             bin: bin.map_or_else(|| own_path().and_then(outlasting), Ok)?,
-            settings: settings.unwrap_or_else(|| harness.settings_file(&home())),
+            settings: settings.unwrap_or_else(|| {
+                harness
+                    .settings_file(&home())
+                    .expect("refused above for a harness without one")
+            }),
         },
         [e] if looks_like_event(e) && bin.is_none() && settings.is_none() => Cmd::Hook(e.clone()),
         _ => return Err("expected one event name, `settings` or `install`".into()),

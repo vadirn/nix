@@ -687,12 +687,12 @@ fn an_unknown_harness_fails_closed_on_pre_tool_use() {
     let f = Fixture::new();
     f.config(json!({"hooks": {}}));
     let ran = ran(
-        f.command_as(Some("opencode"), "PreToolUse"),
+        f.command_as(Some("cursor"), "PreToolUse"),
         bash_call("ls").to_string().as_bytes(),
     );
     assert_eq!(ran.exit, Some(2));
     assert!(
-        ran.stderr.contains("unknown harness opencode"),
+        ran.stderr.contains("unknown harness cursor"),
         "{}",
         ran.stderr
     );
@@ -724,6 +724,52 @@ fn a_codex_bash_call_meets_the_builtin_guards() {
         ran.json()["hookSpecificOutput"]["permissionDecision"],
         "deny"
     );
+}
+
+#[test]
+fn an_opencode_shell_call_meets_the_builtin_guards() {
+    let f = Fixture::new();
+    let guard = "python3 /nonexistent/no-dangerous.py";
+    f.config(json!({
+        "hooky": {"builtins": {guard: "no-dangerous"}},
+        "hooks": {"PreToolUse": [group("Bash", &[guard])]}
+    }));
+    // What the OpenCode plugin sends: Claude Code's PreToolUse fields, built
+    // from OpenCode's tool.execute.before event.
+    let payload = json!({
+        "session_id": "ses_1",
+        "cwd": "/tmp",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_use_id": "call_1",
+        "tool_input": {"command": "sudo ls"}
+    });
+    let ran = f.run_as("opencode", "PreToolUse", &payload);
+    assert_eq!(
+        ran.json()["hookSpecificOutput"]["permissionDecision"],
+        "deny"
+    );
+}
+
+#[test]
+fn opencode_has_no_settings_to_print_or_install() {
+    let f = Fixture::new();
+    f.config(json!({"hooks": {"PreToolUse": [group("Bash", &["a"])]}}));
+    for cmd in ["settings", "install"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_hooky"))
+            .env("HOME", &f.dir)
+            .args(["--harness", "opencode", "--config"])
+            .arg(f.dir.join("hooks.json"))
+            .arg(cmd)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{cmd} should refuse");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("opencode has no settings file"),
+            "{cmd}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 }
 
 impl Fixture {
