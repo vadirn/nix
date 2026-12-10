@@ -34,6 +34,9 @@
             ruby
             ast-grep
             just
+            # Claude Code's LSP tool looks the server up on the app's PATH.
+            # direnv's PATH reaches only the Bash tool, so a shell.nix copy misses it.
+            typescript-language-server
             # Rust toolchain, from nixpkgs rather than rustup. Store paths are
             # immutable and the generation roots them, so these cannot dangle
             # the way the Homebrew rustup shims did: `~/.cargo/bin/*` were
@@ -42,6 +45,7 @@
             # This is also the compiler `rustPlatform.buildRustPackage` uses in
             # flake.nix, so `cargo test` and `nix build` now agree by
             # construction instead of by coincidence.
+            rust-analyzer
             cargo
             rustc
             clippy
