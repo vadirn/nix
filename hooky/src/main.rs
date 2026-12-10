@@ -16,6 +16,7 @@ mod guards;
 mod harness;
 mod install;
 mod log;
+mod matcher;
 mod merge;
 mod record;
 mod run;
