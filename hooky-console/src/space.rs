@@ -2,8 +2,8 @@
 //! for a line (`hooky/src/harness.rs`), as an Arc-style space. A space holds
 //! the page it shows and everything its pages show: its Log's rows, hook
 //! event, pick and place, its Health, its hooks file's handlers and switches,
-//! and its hook events. The log and its index are one for both; each line
-//! names its harness.
+//! and its hook events. The log and its index are one for all of them; each
+//! line names its harness.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -22,6 +22,7 @@ use crate::{Health, Limits, Page, Screen, Selected};
 pub enum Harness {
     Claude,
     Codex,
+    Opencode,
 }
 
 /// Claude Code's hook events in the order the sidebar lists them: the
@@ -50,19 +51,31 @@ const CODEX_EVENTS: [&str; 5] = [
     "Interrupt",
 ];
 
+/// OpenCode's: its plugin (`home/opencode/plugins/hooky`) hands hooky each
+/// shell call as Claude Code's PreToolUse, and nothing else.
+const OPENCODE_EVENTS: [&str; 1] = ["PreToolUse"];
+
 impl Harness {
-    /// In the order the sidebar's foot shows them, and ⌃1 and ⌃2 pick them.
-    pub const ALL: [Harness; 2] = [Harness::Claude, Harness::Codex];
+    /// In the order the sidebar's foot shows them, and ⌃1, ⌃2 and ⌃3 pick
+    /// them.
+    pub const ALL: [Harness; 3] = [Harness::Claude, Harness::Codex, Harness::Opencode];
 
     /// A log line's `harness`. A line without one is Claude Code's: hooky
-    /// wrote none before it served two harnesses. A name hooky does not write
-    /// is no harness, and its line shows in no space.
+    /// wrote none before it served more than one harness. A name hooky does
+    /// not write is no harness, and its line shows in no space.
     pub fn parse(name: Option<&str>) -> Option<Harness> {
         match name {
-            None | Some("claude") => Some(Harness::Claude),
-            Some("codex") => Some(Harness::Codex),
-            Some(_) => None,
+            None => Some(Harness::Claude),
+            Some(n) => Harness::ALL.into_iter().find(|h| h.name() == n),
         }
+    }
+
+    /// Where the sidebar's foot shows this harness, from 0.
+    pub fn place(self) -> usize {
+        Harness::ALL
+            .iter()
+            .position(|&h| h == self)
+            .expect("every harness is in ALL")
     }
 
     /// The name hooky logs and takes after `--harness`.
@@ -70,6 +83,7 @@ impl Harness {
         match self {
             Harness::Claude => "claude",
             Harness::Codex => "codex",
+            Harness::Opencode => "opencode",
         }
     }
 
@@ -78,18 +92,19 @@ impl Harness {
         match self {
             Harness::Claude => "Claude Code",
             Harness::Codex => "Codex",
+            Harness::Opencode => "OpenCode",
         }
     }
 
     /// This harness's copy of one of hooky's files, given Claude Code's:
-    /// Claude's is that file, Codex's sits in `codex/` beside it, as hooky
-    /// finds them.
+    /// Claude's is that file, each other one's sits in a folder named for it
+    /// beside it (`codex/`, `opencode/`), as hooky finds them.
     pub fn file(self, claude: &Path) -> PathBuf {
         match self {
             Harness::Claude => claude.to_path_buf(),
-            Harness::Codex => {
+            other => {
                 let dir = claude.parent().unwrap_or(Path::new(""));
-                dir.join("codex")
+                dir.join(other.name())
                     .join(claude.file_name().unwrap_or_default())
             }
         }
@@ -101,6 +116,7 @@ impl Harness {
         match self {
             Harness::Claude => &[],
             Harness::Codex => &["--harness", "codex"],
+            Harness::Opencode => &["--harness", "opencode"],
         }
     }
 
@@ -108,6 +124,7 @@ impl Harness {
         match self {
             Harness::Claude => &CLAUDE_EVENTS,
             Harness::Codex => &CODEX_EVENTS,
+            Harness::Opencode => &OPENCODE_EVENTS,
         }
     }
 
@@ -130,7 +147,7 @@ impl Harness {
 /// One harness's space.
 pub struct Space {
     pub harness: Harness,
-    /// The screen this space shows, kept while the other space shows, as
+    /// The screen this space shows, kept while another space shows, as
     /// the sidebar's pick in it is.
     pub screen: Screen,
     /// The Log's hook event: with one, the Log is that event's page
@@ -296,20 +313,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn codex_s_files_sit_in_codex_beside_claude_s() {
+    fn each_other_harness_s_files_sit_in_a_folder_beside_claude_s() {
         let claude = Path::new("/c/hooky/state.json");
         assert_eq!(Harness::Claude.file(claude), claude);
         assert_eq!(
             Harness::Codex.file(claude),
             Path::new("/c/hooky/codex/state.json")
         );
+        assert_eq!(
+            Harness::Opencode.file(Path::new("/c/hooky/hooks.json")),
+            Path::new("/c/hooky/opencode/hooks.json")
+        );
     }
 
     #[test]
     fn a_line_without_a_harness_is_claude_s_and_an_unknown_one_is_none() {
         assert_eq!(Harness::parse(None), Some(Harness::Claude));
-        assert_eq!(Harness::parse(Some("codex")), Some(Harness::Codex));
-        assert_eq!(Harness::parse(Some("opencode")), None);
+        for h in Harness::ALL {
+            assert_eq!(Harness::parse(Some(h.name())), Some(h));
+        }
+        assert_eq!(Harness::parse(Some("cursor")), None);
     }
 
     #[test]
@@ -321,5 +344,6 @@ mod tests {
         );
         assert_eq!(Harness::Codex.hook_events(None), CODEX_EVENTS);
         assert_eq!(Harness::Claude.hook_events(None), CLAUDE_EVENTS);
+        assert_eq!(Harness::Opencode.hook_events(None), ["PreToolUse"]);
     }
 }

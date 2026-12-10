@@ -1,0 +1,11 @@
+{
+  "events": [
+    { "t": 1.0, "type": "tap", "key": "space-codex" },
+    { "t": 1.05, "type": "move", "x": 1100, "y": 700 },
+    { "t": 1.8, "type": "mark", "name": "codex" },
+    { "t": 2.0, "type": "tap", "key": "space-opencode" },
+    { "t": 2.05, "type": "move", "x": 1100, "y": 700 },
+    { "t": 2.15, "type": "mark", "name": "sliding" },
+    { "t": 3.0, "type": "mark", "name": "settled" }
+  ]
+}

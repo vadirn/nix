@@ -41,11 +41,13 @@ pub struct Outside {
 }
 
 /// The settings file `hooky install` writes for one harness
-/// (`hooky/src/harness.rs`, `settings_file`).
-fn settings_file(h: Harness, home: &Path) -> PathBuf {
+/// (`hooky/src/harness.rs`, `settings_file`), or `None` for OpenCode, whose
+/// plugin calls hooky and has no such file.
+fn settings_file(h: Harness, home: &Path) -> Option<PathBuf> {
     match h {
-        Harness::Claude => home.join(".claude/settings.json"),
-        Harness::Codex => home.join(".codex/hooks.json"),
+        Harness::Claude => Some(home.join(".claude/settings.json")),
+        Harness::Codex => Some(home.join(".codex/hooks.json")),
+        Harness::Opencode => None,
     }
 }
 
@@ -92,11 +94,13 @@ fn wired(path: &Path) -> Vec<(String, String, String)> {
 }
 
 /// A project's files that wire one harness's hooks, relative to its folder.
-/// Each holds a `hooks` object shaped as hooky's hooks file is.
+/// Each holds a `hooks` object shaped as hooky's hooks file is. OpenCode's
+/// projects wire plugins, not hooks, so it has none.
 fn files(h: Harness) -> &'static [&'static str] {
     match h {
         Harness::Claude => &[".claude/settings.json", ".claude/settings.local.json"],
         Harness::Codex => &[".codex/hooks.json"],
+        Harness::Opencode => &[],
     }
 }
 
@@ -130,7 +134,9 @@ fn project(repo: &Path) -> String {
 /// under the home folder `home` first, then those of the projects of
 /// `folders`, in project order, then file order.
 pub fn scan(folders: &[String], h: Harness, home: &Path) -> Vec<Outside> {
-    let mut found: Vec<Outside> = wired(&settings_file(h, home))
+    let mut found: Vec<Outside> = settings_file(h, home)
+        .map(|f| wired(&f))
+        .unwrap_or_default()
         .into_iter()
         .filter(|(event, _, command)| !calls_hooky(command, event))
         .map(|(event, matcher, command)| Outside {
@@ -235,6 +241,10 @@ mod tests {
         assert!(
             scan(&folders, Harness::Codex, &home).is_empty(),
             "Codex's settings file is another"
+        );
+        assert!(
+            scan(&folders, Harness::Opencode, &home).is_empty(),
+            "OpenCode has no settings file"
         );
         fs::remove_dir_all(&home).unwrap();
     }

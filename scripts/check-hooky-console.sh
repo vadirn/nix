@@ -293,7 +293,7 @@ check "and the pill is up" has "$c" to-end
 a="$(tree spaces-following back spaces)"
 check "a following list comes back from Codex at its newest row" same "$(newest_bottom "$a")" "$(view_bottom "$a")"
 check "with no pill" lacks "$a" to-end
-check "and nothing reached either state file" test ! -e "$tmp/state.json" -a ! -e "$tmp/codex/state.json"
+check "and nothing reached a state file" test ! -e "$tmp/state.json" -a ! -e "$tmp/codex/state.json"
 # Each space keeps its own filter: Claude Code's Stop narrows neither
 # Codex's list nor goes when Codex shows.
 a="$(tree spaces-filter narrowed spaces)"
@@ -334,6 +334,20 @@ check "on a switch, Codex's sidebar contents come in from the right ($(x "$b" he
   below "$(x "$c" head-codex)" "$(x "$b" head-codex)"
 check "as Claude Code's leave to the left ($(x "$b" head-claude))" below "$(x "$b" head-claude)" "$(x "$c" head-codex)"
 check "while the rest of the window shows as it rests" test "$(rest "$b")" = "$(rest "$c")"
+check "and the slide ends" test "$(jq '[.elements[] | select(.exiting == true)] | length' "$c")" -eq 0
+# OpenCode's space, rightmost, lists only its shell calls, PreToolUse its one
+# hook event. Codex's, between the two, came in from the right, yet leaves
+# to the left for OpenCode's: it turns first, in a commit of its own.
+a="$(tree spaces-middle codex spaces)"
+b="$(tree spaces-middle sliding spaces)"
+c="$(tree spaces-middle settled spaces)"
+check "OpenCode's icon is dotted for its Health's issue" has "$a" "space-opencode/space-issues"
+check "OpenCode's space lists only its 3 rows ($(rows "$c"))" test "$(rows "$c")" -eq 3
+check "under its own name ($(name "$c"))" test "$(name "$c")" = "OpenCode"
+check "with PreToolUse its one hook event" test "$(jq '[.elements[] | select(.exiting != true and (.path | test("/event-[A-Za-z]+$")))] | length' "$c")" -eq 1
+check "OpenCode's sidebar contents come in from the right ($(x "$b" head-opencode) -> $(x "$c" head-opencode))" \
+  below "$(x "$c" head-opencode)" "$(x "$b" head-opencode)"
+check "as Codex's leave to the left ($(x "$b" head-codex))" below "$(x "$b" head-codex)" "$(x "$c" head-opencode)"
 check "and the slide ends" test "$(jq '[.elements[] | select(.exiting == true)] | length' "$c")" -eq 0
 
 # Replay runs hooky, the binary Claude Code runs, on the canvas scene's

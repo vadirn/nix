@@ -1,6 +1,7 @@
 //! The design canvas's eight sample events, written as hooky would log them,
 //! so the `canvas` scene renders the same rows as the Log artboard and the two
-//! can be compared side by side; and the Codex events of its spaces artboard.
+//! can be compared side by side; the Codex events of its spaces artboard; and
+//! OpenCode's shell calls, the only events its plugin hands hooky.
 
 use serde_json::{Value, json};
 
@@ -459,6 +460,72 @@ pub fn codex_lines() -> Vec<String> {
     ]
 }
 
+/// OpenCode's Bash guards, as `OPENCODE_HOOKS` lists them, with `changed`
+/// standing in for the named ones.
+fn opencode_bash(changed: &[(&str, Value)]) -> Vec<Value> {
+    BASH.iter()
+        .filter(|(cmd, _)| OPENCODE_HOOKS.contains(cmd))
+        .map(|(cmd, ms)| {
+            changed
+                .iter()
+                .find(|(name, _)| cmd.ends_with(name))
+                .map_or_else(|| handler(cmd, *ms), |(_, h)| h.clone())
+        })
+        .collect()
+}
+
+/// The `spaces` scene's OpenCode events: its plugin hands hooky each shell
+/// call as a PreToolUse, so they are Bash calls alone, one let through, one
+/// denied, and one with a guard writing to stderr.
+pub fn opencode_lines() -> Vec<String> {
+    let opencode = Harness::Opencode;
+    let glob = "-g '*.ts' matches nothing under hooky-console/\n";
+    vec![
+        line(
+            opencode,
+            "14:12:05",
+            "PreToolUse",
+            Some("Bash"),
+            Some("git status --short"),
+            None,
+            71,
+            opencode_bash(&[]),
+        ),
+        line(
+            opencode,
+            "14:12:40",
+            "PreToolUse",
+            Some("Bash"),
+            Some("rm -rf node_modules"),
+            Some("deny"),
+            66,
+            opencode_bash(&[(
+                "no-dangerous-rm.py",
+                decided(
+                    "python3 ~/.claude/hooks/no-dangerous-rm.py",
+                    24,
+                    "deny",
+                    "rm -rf deletes for good: move it to the trash instead.",
+                ),
+            )]),
+        ),
+        line(
+            opencode,
+            "14:13:16",
+            "PreToolUse",
+            Some("Bash"),
+            Some("rg -g '*.ts' Harness hooky-console"),
+            None,
+            73,
+            opencode_bash(&[(
+                "rg-glob-guard.sh",
+                json!({"matcher": "Bash", "command": "bash ~/.claude/hooks/rg-glob-guard.sh", "exit": 0, "ms": 7,
+                    "outcome": "none", "stderr": glob}),
+            )]),
+        ),
+    ]
+}
+
 /// The hooks file the Handlers artboard lists, for the sample scenes: they
 /// show it, toggle it in memory, and replay against it, never against the
 /// real one.
@@ -558,11 +625,35 @@ pub const CODEX_HOOKS: &str = r#"{
   }
 }"#;
 
+/// OpenCode's sample hooks file: the Bash guards, on the one event its
+/// plugin sends, as `home/opencode/hooky/hooks.json` wires them.
+const OPENCODE_HOOKS: &str = r#"{
+  "hooky": {
+    "builtins": {
+      "bash ~/.claude/hooks/no-secrets.sh": "no-secrets",
+      "python3 ~/.claude/hooks/no-dangerous-rm.py": "no-dangerous-rm",
+      "python3 ~/.claude/hooks/no-dangerous.py": "no-dangerous",
+      "bash ~/.claude/hooks/quiet-override.sh": "quiet-override",
+      "bash ~/.claude/hooks/rg-glob-guard.sh": "rg-glob-guard"
+    }
+  },
+  "hooks": {
+    "PreToolUse": [{"matcher": "Bash", "hooks": [
+      {"type": "command", "command": "bash ~/.claude/hooks/no-secrets.sh"},
+      {"type": "command", "command": "python3 ~/.claude/hooks/no-dangerous-rm.py"},
+      {"type": "command", "command": "python3 ~/.claude/hooks/no-dangerous.py"},
+      {"type": "command", "command": "bash ~/.claude/hooks/quiet-override.sh"},
+      {"type": "command", "command": "bash ~/.claude/hooks/rg-glob-guard.sh"}
+    ]}]
+  }
+}"#;
+
 /// One harness's sample hooks file, as text.
 pub fn hooks_text(harness: Harness) -> &'static str {
     match harness {
         Harness::Claude => HOOKS,
         Harness::Codex => CODEX_HOOKS,
+        Harness::Opencode => OPENCODE_HOOKS,
     }
 }
 
@@ -572,7 +663,7 @@ pub fn hooks(harness: Harness) -> Value {
 
 /// The hooks that run beside hooky's in the sample: one wired straight into
 /// the settings file, and a sample project's two, one on an event hooky
-/// handles and one on an event it does not. Codex has none.
+/// handles and one on an event it does not. Codex and OpenCode have none.
 pub fn outside(harness: Harness) -> Vec<Outside> {
     let hook = |source: Source, event: &str, matcher: &str, command: &str| Outside {
         source,
@@ -597,6 +688,6 @@ pub fn outside(harness: Harness) -> Vec<Outside> {
             ),
             hook(webapp(), "PreCompact", "", "./scripts/save-notes.sh"),
         ],
-        Harness::Codex => Vec::new(),
+        Harness::Codex | Harness::Opencode => Vec::new(),
     }
 }

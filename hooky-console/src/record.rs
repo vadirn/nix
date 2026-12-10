@@ -519,7 +519,9 @@ mod tests {
         assert_eq!(Record::parse(DENY).unwrap().harness, Harness::Claude);
         let codex = DENY.replacen(r#"{"v":1,"#, r#"{"v":1,"harness":"codex","#, 1);
         assert_eq!(Record::parse(&codex).unwrap().harness, Harness::Codex);
-        let other = DENY.replacen(r#"{"v":1,"#, r#"{"v":1,"harness":"opencode","#, 1);
+        let opencode = DENY.replacen(r#"{"v":1,"#, r#"{"v":1,"harness":"opencode","#, 1);
+        assert_eq!(Record::parse(&opencode).unwrap().harness, Harness::Opencode);
+        let other = DENY.replacen(r#"{"v":1,"#, r#"{"v":1,"harness":"cursor","#, 1);
         assert!(
             Record::parse(&other).is_none(),
             "a harness hooky does not write shows in no space"
