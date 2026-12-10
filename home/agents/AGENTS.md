@@ -105,7 +105,9 @@ For any refactor that touches more than 20 files, write a codemod first. The doc
 
 Fix the cause. A durable fix covers the next case (the next input, caller, platform, or upgrade) as it stands. Trace the failure to the condition that produces it, and change that condition at its source: the generator over its output, the module over the deployed file, the shared function over one call site.
 
-When the cause sits out of reach, ship a stopgap and name it as one: what it suppresses, where the cause lives, what would remove it. Report it under "what you worked around" in § Limitations. Size the fix to the cases that exist; § Generalization sets that bound. The reasoning lives in the vault note `Pragmatic first is reconnaissance for elegance`.
+Between designs, recommend the long-lasting, idiomatic one first, unasked. A long-lasting design still stands in the project's recorded end state. Every part survives when a transitional part (an old engine, a temporary process boundary) goes away. Before choosing, read that end state from the project's plans: crux goals, questions and seeds (§ Work state), and tickets. An idiomatic design solves the problem the way established tools in the same language and domain solve it. Name at least one such precedent and check it. This rule picks the design; it does not build ahead of the cases that exist. An end state nobody recorded is a hypothesis.
+
+When the cause or the lasting design sits out of reach, ship a stopgap and name it as one: what it suppresses, where the cause lives, what would remove it. Report it under "what you worked around" in § Limitations. Size the fix to the cases that exist; § Generalization sets that bound. The reasoning lives in the vault note `Pragmatic first is reconnaissance for elegance`.
 
 ## Generalization
 
