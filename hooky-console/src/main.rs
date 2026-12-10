@@ -3,8 +3,8 @@
 //! It reads the day files hooky writes and the hooks files hooky reads, and
 //! writes its own index cache and hooky's `state.json` files, which switch
 //! handlers off. It never writes a hooks file, which is edited by hand. Each
-//! harness hooky serves, Claude Code and Codex, is a space of its own
-//! (`space.rs`), switched at the sidebar's foot. Its sidebar picks one page
+//! harness hooky serves, Claude Code, Codex and OpenCode, is a space of its
+//! own (`space.rs`), switched at the sidebar's foot. Its sidebar picks one page
 //! (`Page`): the Log, whose inspector can replay a Bash call through hooky;
 //! a hook event's page, the Log of that event alone with the event's
 //! handlers and their switches beside it; Health, which sums up today's
@@ -54,8 +54,8 @@ pub const ROWS: &str = "events-rows";
 /// Where hooky keeps its files, found as hooky finds them
 /// (`hooky/src/main.rs`), where this app keeps its index, and the hooky
 /// binary replay runs: the one the harnesses run. `config` and `state` are
-/// Claude Code's; Codex's sit beside them (`Harness::file`), so a check that
-/// points `--state` at a scratch directory keeps both there.
+/// Claude Code's; the other harnesses' sit beside them (`Harness::file`), so a
+/// check that points `--state` at a scratch directory keeps all of them there.
 pub struct Paths {
     pub config: PathBuf,
     pub state: PathBuf,
@@ -189,8 +189,14 @@ pub struct App {
     pub day: String,
     /// The space shown.
     pub space: Space,
-    /// The other harness's space, as it was left.
-    pub parked: Space,
+    /// The other harnesses' spaces, each as it was left, in no set order.
+    pub parked: Vec<Space>,
+    /// The harness whose space showed before this one: the side the shown
+    /// space's sidebar contents came in from (`view.rs`, `slide`).
+    pub from: Harness,
+    /// A switch waiting one commit, so the shown space's sidebar contents can
+    /// first take the edge they leave by (`switch`).
+    pub toward: Option<Harness>,
     pub sidebar: PaneState,
     /// The commit a switch makes: the window lands every change at once but
     /// the sidebar contents' slide (`view.rs`, `view`). The next poll clears
@@ -215,8 +221,8 @@ fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
 }
 
-/// ⌃1 and ⌃2: the spaces, in the order the sidebar's foot shows them. macOS
-/// sends ⌃1 as the text "1" with Control held; elsewhere Control is the
+/// ⌃1, ⌃2 and ⌃3: the spaces, in the order the sidebar's foot shows them.
+/// macOS sends ⌃1 as the text "1" with Control held; elsewhere Control is the
 /// command key.
 fn space_key(ev: &KeyEvent) -> Option<Harness> {
     let m = ev.mods;
@@ -228,10 +234,8 @@ fn space_key(ev: &KeyEvent) -> Option<Harness> {
         Key::Command(c) => *c,
         _ => return None,
     };
-    Harness::ALL
-        .into_iter()
-        .zip(['1', '2'])
-        .find_map(|(h, d)| (d == digit).then_some(h))
+    let n = digit.to_digit(10)? as usize;
+    Harness::ALL.get(n.checked_sub(1)?).copied()
 }
 
 impl App {
@@ -257,10 +261,13 @@ impl App {
             });
             Space::new(h, read_hooks(&paths.hooks_file(h)).as_ref(), toggles)
         };
-        let (claude, codex) = (space(Harness::Claude), space(Harness::Codex));
+        let [claude, others @ ..] = Harness::ALL;
+        let (shown, parked) = (space(claude), others.map(&mut space).into());
         App {
-            space: claude,
-            parked: codex,
+            space: shown,
+            parked,
+            from: claude,
+            toward: None,
             paths,
             index,
             live: true,
@@ -273,18 +280,21 @@ impl App {
         }
     }
 
-    /// Both spaces, the one shown first.
-    fn spaces_mut(&mut self) -> [&mut Space; 2] {
-        [&mut self.space, &mut self.parked]
+    /// Every space, the one shown first.
+    fn spaces(&self) -> impl Iterator<Item = &Space> {
+        std::iter::once(&self.space).chain(&self.parked)
+    }
+
+    /// Every space, the one shown first.
+    fn spaces_mut(&mut self) -> impl Iterator<Item = &mut Space> {
+        std::iter::once(&mut self.space).chain(&mut self.parked)
     }
 
     /// A harness's space, shown or parked.
     pub fn space_of(&self, h: Harness) -> &Space {
-        if self.space.harness == h {
-            &self.space
-        } else {
-            &self.parked
-        }
+        self.spaces()
+            .find(|sp| sp.harness == h)
+            .expect("every harness has a space")
     }
 
     /// Indexes whatever hooky appended since the last look. True when new
@@ -316,20 +326,20 @@ impl App {
         self.space.refresh(&self.index, &self.day);
     }
 
-    /// Re-reads both spaces' rows, so the parked one holds what arrived while
+    /// Re-reads every space's rows, so a parked one holds what arrived while
     /// it was away, as the Log does while Health shows.
     pub fn refresh_all(&mut self) {
         let (index, day) = (&self.index, &self.day);
-        for sp in [&mut self.space, &mut self.parked] {
+        for sp in std::iter::once(&mut self.space).chain(&mut self.parked) {
             sp.refresh(index, day);
         }
     }
 
-    /// Re-reads what both spaces' Health screens show, for the current day:
-    /// the parked one's issues mark its icon.
+    /// Re-reads what every space's Health screen shows, for the current day:
+    /// a parked one's issues mark its icon.
     pub fn recount(&mut self) {
         let (index, day) = (&self.index, &self.day);
-        for sp in [&mut self.space, &mut self.parked] {
+        for sp in std::iter::once(&mut self.space).chain(&mut self.parked) {
             sp.recount(index, day);
         }
     }
@@ -343,9 +353,10 @@ impl App {
             // The sample scenes have no day files to build from.
             return;
         }
-        let places: Vec<_> = [&self.space, &self.parked]
+        let places: Vec<_> = self
+            .spaces()
             .map(|sp| sp.selected.as_ref().and_then(|s| self.index.place(s.id)))
-            .into();
+            .collect();
         if let Err(e) = self.index.rebuild(&self.paths.log_dir) {
             self.error = Some(e);
         }
@@ -353,7 +364,7 @@ impl App {
             .into_iter()
             .map(|p| p.and_then(|(day, offset)| self.index.id_at(&day, offset)))
             .collect();
-        for (sp, id) in self.spaces_mut().into_iter().zip(ids) {
+        for (sp, id) in self.spaces_mut().zip(ids) {
             match id {
                 Some(id) => {
                     if let Some(s) = &mut sp.selected {
@@ -521,22 +532,44 @@ impl App {
         }
     }
 
-    /// The other harness's space, as it was left: the screen it showed, its
+    /// Another harness's space, as it was left: the screen it showed, its
     /// Log's rows, filter, pick and place, its Health and its Handlers. The
     /// space shown is parked as it is, as a trip to Health leaves the Log.
     ///
     /// The one commit here that animates, for the sidebar's contents to
     /// slide (`view.rs`, `slide`). The rest lands at once all the same,
     /// colours included.
+    ///
+    /// Stopgap: an exit keeps the transition of its last render, so the shown
+    /// space's contents leave by the edge they came in by. A space between
+    /// two others may need the other edge: it takes it in one commit of its
+    /// own first, and the next poll makes the switch (`poll`). Remove once
+    /// Rune lets a removal pick its transition when it happens.
     pub fn switch(&mut self, h: Harness, tx: &mut Tx) {
         if self.space.harness == h {
+            self.toward = None;
             tx.instant();
             return;
         }
+        let shown = self.space.harness;
+        let drawn = self.toward.unwrap_or(self.from);
+        if view::slide_edge(shown, drawn) != view::slide_edge(shown, h) {
+            tx.instant();
+            self.toward = Some(h);
+            tx.wake_after(Duration::ZERO);
+            return;
+        }
+        self.toward = None;
         tx.color_motion(Spring::NONE);
         self.switching = true;
         tx.wake_after(Duration::ZERO);
-        std::mem::swap(&mut self.space, &mut self.parked);
+        let i = self
+            .parked
+            .iter()
+            .position(|sp| sp.harness == h)
+            .expect("every harness has a space");
+        std::mem::swap(&mut self.space, &mut self.parked[i]);
+        self.from = shown;
         self.refresh();
         // Its screen mounts afresh, so the Log goes back to its place.
         if self.space.screen == Screen::Log {
@@ -577,7 +610,7 @@ impl App {
     }
 
     /// Every handler of the shown space back on, including entries for
-    /// handlers its hooks file no longer lists. The other space's stay as
+    /// handlers its hooks file no longer lists. Other spaces' stay as
     /// they are.
     pub fn enable_all(&mut self, tx: &mut Tx) {
         self.change_toggles(tx, Toggles::clear);
@@ -689,6 +722,14 @@ impl App {
 }
 
 fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+    if let Some(h) = s.toward {
+        // The shown space's contents now leave by the edge `h` needs. No
+        // input caused this commit, so Rune would mount and unmount at once
+        // (`Tx::animated`): the slide asks for its motion.
+        tx.animated();
+        s.switch(h, tx);
+        return true;
+    }
     let switched = std::mem::take(&mut s.switching);
     if std::mem::take(&mut s.space.to_end) {
         // Instant, so the trip passes no rows that would report the list
@@ -781,11 +822,13 @@ fn live_scene(s: &mut App) {
 }
 
 /// The `spaces` scene: the `live` scene's Claude Code list, growing, beside
-/// the design's Codex events, one of them with a handler in trouble.
+/// the design's Codex events and OpenCode's shell calls, each with a handler
+/// in trouble.
 fn spaces_scene(s: &mut App) {
     let samples = sample::lines();
     let mut seed: Vec<String> = (0..40).map(|n| sample::feed(&samples, n)).collect();
     seed.extend(sample::codex_lines());
+    seed.extend(sample::opencode_lines());
     sample_index(s, &seed);
     s.feed = Some(Feed { samples, next: 40 });
 }
@@ -1288,7 +1331,7 @@ mod tests {
         );
         assert_eq!(app.space.rows.len(), n + 1, "with what arrived meanwhile");
         assert_eq!(
-            app.parked.selected.as_ref().map(|s| s.id),
+            app.space_of(Harness::Codex).selected.as_ref().map(|s| s.id),
             Some(codex_row),
             "and Codex's pick waits in its own space"
         );
@@ -1327,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn control_1_and_2_switch_spaces_from_any_screen() {
+    fn control_1_2_and_3_switch_spaces_from_any_screen() {
         let mut app = app(health_scene);
         let ctrl = Mods {
             ctrl: true,
@@ -1346,6 +1389,13 @@ mod tests {
             &mut Tx::default()
         ));
         assert_eq!(app.space.harness, Harness::Claude);
+        assert!(on_key(
+            &mut app,
+            &key(Key::Text("3".into())),
+            &mut Tx::default()
+        ));
+        assert_eq!(app.space.harness, Harness::Opencode);
+        assert!(space_key(&key(Key::Text("4".into()))).is_none());
         let plain = KeyEvent {
             key: Key::Text("2".into()),
             mods: Mods::default(),
@@ -1402,5 +1452,51 @@ mod tests {
         assert!(app.space.toggles.is_off(&claude));
         assert!(app.error.is_none(), "{:?}", app.error);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn opencode_s_shell_calls_show_in_a_space_of_their_own() {
+        let mut app = app(spaces_scene);
+        let opencode = app.space_of(Harness::Opencode);
+        assert_eq!(opencode.rows.len(), sample::opencode_lines().len());
+        assert_eq!(opencode.events, ["PreToolUse"], "its plugin sends no other");
+        assert_eq!(opencode.health.issues.len(), 1);
+        assert_eq!(opencode.health.issues[0].name, "rg-glob-guard.sh");
+        let claude_rows = app.space.rows.len();
+        app.switch(Harness::Opencode, &mut Tx::default());
+        assert_eq!(app.space.harness, Harness::Opencode);
+        assert!(app.space.rows.iter().all(|r| r.event == "PreToolUse"));
+        assert_eq!(
+            app.space_of(Harness::Claude).rows.len(),
+            claude_rows,
+            "no OpenCode row lands in Claude Code's space"
+        );
+    }
+
+    #[test]
+    fn a_space_between_two_leaves_by_the_side_it_goes_to() {
+        let mut app = app(spaces_scene);
+        let mut tx = Tx::default();
+        app.switch(Harness::Codex, &mut tx);
+        assert_eq!(app.space.harness, Harness::Codex, "Claude Code leaves left");
+        app.last_look = 1.0;
+        poll(&mut app, 1.0, &mut tx);
+        app.switch(Harness::Opencode, &mut tx);
+        assert_eq!(
+            (app.space.harness, app.toward),
+            (Harness::Codex, Some(Harness::Opencode)),
+            "Codex came in from the right, so it first turns to leave left"
+        );
+        assert!(!app.switching, "and that commit moves nothing");
+        assert!(poll(&mut app, 1.0, &mut tx));
+        assert_eq!((app.space.harness, app.toward), (Harness::Opencode, None));
+        assert!(app.switching, "the next poll makes the switch");
+        poll(&mut app, 1.0, &mut tx);
+        app.switch(Harness::Claude, &mut tx);
+        assert_eq!(
+            app.space.harness,
+            Harness::Claude,
+            "OpenCode, rightmost, always leaves right"
+        );
     }
 }

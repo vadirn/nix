@@ -538,6 +538,11 @@ printf '{"v":1,"ts":"2026-11-17T10:00:00.000+05:00","event":"PreToolUse","input"
         };
         let codex = args(Harness::Codex);
         assert!(codex.ends_with("--harness codex PreToolUse"), "{codex}");
+        let opencode = args(Harness::Opencode);
+        assert!(
+            opencode.ends_with("--harness opencode PreToolUse"),
+            "{opencode}"
+        );
         let claude = args(Harness::Claude);
         assert!(
             !claude.contains("--harness") && claude.ends_with(" PreToolUse"),

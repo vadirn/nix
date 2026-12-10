@@ -67,7 +67,8 @@ pub mod ty {
 /// A space's accent, its selection's fill and its accent text (the sidebar's
 /// icons), as the design's spaces artboard draws them. Claude Code's blue is
 /// the kit's own accent, `tok::accent(0, …)`; Codex's teal is a lighter,
-/// quieter colour than a hue swap of the blue.
+/// quieter colour than a hue swap of the blue; OpenCode's green keeps clear of
+/// both and of the badges' tints (pink, blue, purple, orange).
 fn accent(harness: Harness, dark: bool) -> (Color, Color, Color) {
     match (harness, dark) {
         (Harness::Claude, false) => (
@@ -89,6 +90,16 @@ fn accent(harness: Harness, dark: bool) -> (Color, Color, Color) {
             oklch(0.68, 0.11, 190.0),
             oklcha(0.68, 0.11, 190.0, 0.26),
             oklch(0.8, 0.09, 190.0),
+        ),
+        (Harness::Opencode, false) => (
+            oklch(0.6, 0.13, 150.0),
+            oklcha(0.6, 0.13, 150.0, 0.17),
+            oklch(0.47, 0.12, 150.0),
+        ),
+        (Harness::Opencode, true) => (
+            oklch(0.7, 0.13, 150.0),
+            oklcha(0.7, 0.13, 150.0, 0.26),
+            oklch(0.82, 0.1, 150.0),
         ),
     }
 }
@@ -298,20 +309,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn claude_keeps_the_kits_own_accent_and_codex_turns_it_teal() {
+    fn claude_keeps_the_kits_own_accent_and_each_other_space_has_its_own() {
         for dark in [false, true] {
             let neutral = Kit::neutral(dark).c.bg_accent;
             assert_eq!(
                 Tokens::new(dark, Harness::Claude).kit().c.bg_accent,
                 neutral
             );
-            let codex = Tokens::new(dark, Harness::Codex);
-            let k = codex.kit();
-            assert_eq!(
-                (k.c.bg_accent, k.c.border_focus),
-                (codex.accent, codex.accent)
-            );
-            assert_ne!(codex.accent, neutral);
+            let mut seen = vec![neutral];
+            for h in [Harness::Codex, Harness::Opencode] {
+                let t = Tokens::new(dark, h);
+                let k = t.kit();
+                assert_eq!((k.c.bg_accent, k.c.border_focus), (t.accent, t.accent));
+                assert!(!seen.contains(&t.accent), "{h:?} shares an accent");
+                seen.push(t.accent);
+            }
         }
     }
 }
