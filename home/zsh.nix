@@ -20,6 +20,9 @@
       EDITOR = "zed --wait";
       DOCKER_HOST = "unix://$HOME/.orbstack/run/docker.sock";
       USE_BUILTIN_RIPGREP = "0";
+      # The Secure Enclave identity, so every decrypt asks for Touch ID. It
+      # opens nothing from a shell that cannot show the prompt.
+      SOPS_AGE_KEY_FILE = "$HOME/.config/sops/age/se.txt";
     };
 
     # Lands in ~/.zshenv, so every zsh reads it, scripts included. These tools

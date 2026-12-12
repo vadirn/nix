@@ -22,6 +22,10 @@
     coreutils
     delta
     check-jsonschema
+    age
+    age-plugin-se
+    sops
+    ssh-to-age
   ];
 
   environment.systemPath = [
@@ -96,6 +100,7 @@
     dock.persistent-apps = [
       "/Applications/Rex.app"
       "/Applications/Claude.app"
+      "/Applications/Claude Duet.app"
       "/Applications/ChatGPT.app"
       "/Applications/MacWhisper.app"
       "/Applications/OrbStack.app"
