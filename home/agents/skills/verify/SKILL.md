@@ -37,6 +37,7 @@ Each step names the force it serves.
 - **The tip, not HEAD.** The tip is the change's last commit. Copy tests from the tip, and expect green on the tip. HEAD may be many commits later, so its tests can fail on the "before" source for unrelated reasons.
 - **Run nothing in the checkout.** Every run happens in a throwaway extract (§Throwaway copy). Use no `git worktree`, because the sandbox keeps `.git/worktrees` read-only. Use no stash, reset or checkout, because other sessions may share the folder. Fixes from step 7 are ordinary edits in the checkout; commit them through `/git commit` when the user asks.
 - **A run counts only when the claim's tests executed** (§Executed).
+- **Bound every run, and kill its whole process group** (§Bounded run). A removed condition can make a test loop forever.
 - **The right red.** A before-run must fail on an assertion about the claim (§The right red).
 - **Never edit a PR body unasked.** Route the section through `/git pr`, or ask before `gh pr edit`.
 
@@ -112,8 +113,9 @@ for each claim:
         a guard, a comparison, an early return, a `&&` or `||` term, a refusal")
     for each condition:
         do("in t, remove it: make the guard always pass, so its refusal never fires")
-        run = Bash(<runner> <claim's tests>, cwd = t)
-        do("check run executed; expect red. A crash counts as red: record it as red (crash)")
+        run = Bash(timeout -k 10 <limit> <runner> <claim's tests>, cwd = t)    // §Bounded run
+        do("check run executed; expect red. A crash counts as red: record it as red (crash).
+            A run the limit killed counts as red: record it as red (hang)")
         do("restore the file from the tip: git archive <tip> <file> | tar -x -C <t>")
         if run is green:
             do("record a survivor: a missing test, or a condition with no ground (route to /justify)")
@@ -218,6 +220,31 @@ Filter the run by claim, never by environment: no filter may leave out a test be
 
 A skipped test is neither red nor green. Its verdict is "unverified (skipped)", never a survivor. Name the missing environment beside it. A condition that survives while some of the claim's tests skipped is a `survivor (n skipped)`, and its claim cannot reach confirmed.
 
+### Bounded run
+
+A test runner starts the test binary as its child. A timeout that kills only the runner leaves that binary running under PID 1. A binary that spins can then fill swap for days.
+
+Wrap each run in coreutils `timeout`, which kills the run's whole process group:
+
+```bash
+timeout -k 10 <limit> <runner> <args>    # exit 124: the limit killed the run
+```
+
+Set `<limit>` to a few times the run's normal duration. Never pass `--foreground`, because it signals only the direct child.
+
+A script that runs tests itself starts each run in a new session and kills that group on timeout. `subprocess.run(..., timeout=)` kills only the direct child, so it leaks the binary:
+
+```python
+p = subprocess.Popen(cmd, cwd=cwd, start_new_session=True, stdout=PIPE, stderr=PIPE, text=True)
+try:
+    out, err = p.communicate(timeout=limit)
+except subprocess.TimeoutExpired:
+    os.killpg(p.pid, signal.SIGKILL)
+    out, err = p.communicate()
+```
+
+When a run hits the limit, name the killed run in the report. The sandbox hides processes a command did not start, so give the user `pgrep -lf <test binary>` to confirm nothing outlived it.
+
 ### The right red
 
 The before-run must fail on an assertion about the claim. A compile error, an import error or a missing export proves nothing. Record it as "wrong red". Then this method cannot confirm the claim, so its verdict is at best partial.
@@ -309,6 +336,7 @@ The section has two readers. A PR reviewer reads from the top and stops once sat
   | red before, green after        | its tests fail on the code before the change and pass after |
   | condition removal, no survivor | removing any check the change added makes a test fail |
   | red (crash)                    | removing `<condition>` crashes the tests |
+  | red (hang)                     | removing `<condition>` makes the tests hang |
   | survivor                       | removing `<condition>` at `<file:line>` breaks no test |
   | survivor (n skipped)           | removing `<condition>` at `<file:line>` breaks no test that ran; <n> of its tests skipped |
   | wrong red, or no right red     | its tests cannot run on the code before the change, so they show only that it works now |
