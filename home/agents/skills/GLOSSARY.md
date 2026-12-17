@@ -8,8 +8,7 @@ Rows whose **Term** is bolded are pinned: text, position, and presence are fixed
 | **Hub**                    | A router-style skill (e.g. `/imagen`) that dispatches to one of several worker skills based on user intent. |
 | **Worker**                 | A skill that performs the actual operation and is dispatched to from a hub; can also be invoked directly. |
 | **Router**                 | Synonym for hub. |
-| **Subagent**               | A fresh Agent invocation spawned by the orchestrator with a self-contained brief; carries no prior session context. |
-| **Orchestrator**           | The /work-mode parent session that plans, delegates, and ingests subagent responses. |
+| **Subagent**               | A fresh Agent invocation spawned with a self-contained brief; carries no prior session context. |
 | **Brief**                  | The three-section message (Task / Context / Return) handed to a subagent. |
 | **Progressive disclosure** | Convention where a skill's SKILL.md is concise; deep content lives in `references/*.md` files loaded only when the skill is invoked. |
 | **Trigger eval**           | A benchmark that exercises a skill's `description:` against synthetic user prompts to measure auto-routing accuracy. |
