@@ -6,8 +6,8 @@ description: >
   removed condition, run one claim-directed review, then stop by rule. Emits a `## Verification`
   section for the PR body. Triggers: /verify, "verify this change", "verify the PR", "is this
   really done", "prove the fix", "can these tests fail". Runs only when asked.
-  Skip for a claim about existing behavior with no change under test (use /experiment), writing
-  tests first (use /tdd), a general bug hunt (use /code-review), launching the app (use /run), or
+  Skip for a claim about existing behavior with no change under test (use /experiment), a general
+  bug hunt (use /code-review), launching the app (use /run), or
   a plan too vague to yield claims (use /probe).
 ---
 

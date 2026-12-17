@@ -5,8 +5,7 @@ description: >
   testing: baseline example tests for every risk, add-ons chosen per risk, a mutation score, and
   every surviving mutant named as a missing edge case. TypeScript/JavaScript (Stryker, fast-check)
   and Rust (cargo-mutants). Modes: diff (default), audit, calibrate. Invoke explicitly with
-  /select-tests. Skip for writing tests first (use /tdd) or proving a finished change's claims
-  (use /verify).
+  /select-tests. Skip for proving a finished change's claims (use /verify).
 disable-model-invocation: true
 ---
 

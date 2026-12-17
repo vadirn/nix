@@ -22,7 +22,6 @@
   "permissions": {
     "allow": [
       "Skill(playground)",
-      "Skill(tdd)",
       "Skill(debate)",
       "Bash(git status *)",
       "Bash(git log *)",
