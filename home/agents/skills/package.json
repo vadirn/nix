@@ -4,7 +4,6 @@
   "workspaces": [
     "libs/*",
     "tools/*",
-    "textkit",
     "imagen-fal/scripts",
     "vidgen-fal/scripts",
     "imagen-nanobanana/scripts",

@@ -19,8 +19,6 @@ in {
   home.file.".local/bin/sync-agents".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/scripts/sync-agents.sh";
   home.file.".local/bin/pr-template".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/scripts/pr-template.sh";
   home.file.".local/bin/pr-gif".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/scripts/pr-gif.py";
-  home.file.".local/bin/distill-text".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/skills/textkit/bin/distill-text";
-  home.file.".local/bin/card-stage".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/skills/textkit/bin/card-stage";
 
   # Claude Code is not packaged in nixpkgs; this activation intentionally
   # performs an impure network fetch to install the official binary.

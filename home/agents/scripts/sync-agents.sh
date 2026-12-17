@@ -14,8 +14,6 @@ LINKS=(
   ".local/bin/build-claude-md|home/claude/build-claude-md.sh"
   ".local/bin/sync-agents|home/agents/scripts/sync-agents.sh"
   ".local/bin/pr-template|home/agents/scripts/pr-template.sh"
-  ".local/bin/distill-text|home/agents/skills/textkit/bin/distill-text"
-  ".local/bin/card-stage|home/agents/skills/textkit/bin/card-stage"
   ".claude/settings.json|home/claude/settings.json"
   ".claude/hooks|home/claude/hooks"
   ".claude/bin|home/claude/bin"

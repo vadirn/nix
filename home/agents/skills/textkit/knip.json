@@ -1,5 +1,0 @@
-{
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "includeEntryExports": true,
-  "ignoreBinaries": ["oxfmt", "knip", "madge", "oxlint", "tsc"]
-}
