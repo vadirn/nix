@@ -83,6 +83,7 @@
       "pearcleaner"
       "orbstack"
       "openlogi"
+      "vorssaint"
       "basecamp/tap/basecamp-cli"
     ];
     onActivation = {
