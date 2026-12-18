@@ -103,6 +103,7 @@
       "/Applications/Claude.app"
       "/Applications/Claude Duet.app"
       "/Applications/ChatGPT.app"
+      "/Users/vadim/.codex/skydive/Skydive.app"
       "/Applications/MacWhisper.app"
       "/Applications/OrbStack.app"
       "/Applications/Obsidian.app"
