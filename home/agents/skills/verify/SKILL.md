@@ -36,6 +36,8 @@ Each step names the force it serves.
 
 - **The tip, not HEAD.** The tip is the change's last commit. Copy tests from the tip, and expect green on the tip. HEAD may be many commits later, so its tests can fail on the "before" source for unrelated reasons.
 - **Run nothing in the checkout.** Every run happens in a throwaway extract (§Throwaway copy). Use no `git worktree`, because the sandbox keeps `.git/worktrees` read-only. Use no stash, reset or checkout, because other sessions may share the folder. Fixes from step 7 are ordinary edits in the checkout; commit them through `/git commit` when the user asks.
+- **One change per run.** Verify one PR, branch or range per invocation, and never start a second while one runs. Verify a stack bottom-up, one PR after another, so each build reuses the last one's output.
+- **Every run takes the env file** (§Scratch root). It shares one Rust build output across extracts and caps its memory.
 - **A run counts only when the claim's tests executed** (§Executed).
 - **Bound every run, and kill its whole process group** (§Bounded run). A removed condition can make a test loop forever.
 - **The right red.** A before-run must fail on an assertion about the claim (§The right red).
@@ -92,7 +94,9 @@ for each unclaimed file:
     do("make it a claim, often invariance; else list it under Outside the claims with why it needs
         no claim, or under Left open with why it stays unverified")
 
+scratch = do("pick the scratch root and write the env file — see §Scratch root")
 t = do("extract the tip — see §Throwaway copy; steps 2 to 6 reuse it")
+// every Bash run below takes the env prefix and the bound of §Bounded run
 
 // 2. Red before, green after (Force 2) — skip for invariance claims
 for each claim whose shape is not invariance:
@@ -164,7 +168,7 @@ done = every claim has a verdict and every review finding is triaged
 section = do("fill §State section")
 Bash(mkdir -p "$(dirname "$TMPDIR/verify/<repo>/<branch>.md")")    // a branch name may hold a slash
 Write("$TMPDIR/verify/<repo>/<branch>.md", section)    // repo: the git root's folder name; /git pr reads this path
-do("show the section in chat; list the extracts left under $TMPDIR")
+do("show the section in chat; list the extracts left under the scratch root")
 if the PR is open or not yet opened:
     do("offer to carry the section into the PR body through /git pr")
 ```
@@ -194,7 +198,7 @@ A claim no shape fits, such as a cost claim: name a method that could refute it,
 ### Throwaway copy
 
 ```bash
-dir=$(mktemp -d "$TMPDIR/verify.XXXXXX")
+dir=$(mktemp -d "<scratch>/verify.XXXXXX")
 git archive <rev> | tar -x -C "$dir"
 ```
 
@@ -209,6 +213,31 @@ fd -HI -t l . "$dir" -x readlink -f {} | rg -F "$(realpath <checkout>)"
 Any output is a link into the checkout, such as a symlinked `node_modules`. A run would then import the checkout's code. Remove each such link, install instead, and run the check again.
 
 A hook may refuse `rm -rf` outside the project. List the extracts left in the report, so the user can remove them.
+
+### Scratch root
+
+Pick the root once per run, before the first extract. It holds the extracts and the shared Rust build output:
+
+```bash
+scratch="$TMPDIR"; cargo="$HOME/.cache/verify-target"
+if [[ -d /Volumes/phobos/caches ]] && mkdir -p /Volumes/phobos/caches/verify 2>/dev/null; then
+    scratch=/Volumes/phobos/caches/verify; cargo="$scratch/cargo"
+fi
+echo "$scratch"
+mkdir -p "$TMPDIR/verify/<repo>"
+printf '%s\n' "CARGO_TARGET_DIR=$cargo/<repo>" "CARGO_BUILD_BUILD_DIR=$cargo/<repo>" \
+    CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=4 CARGO_PROFILE_DEV_DEBUG=line-tables-only \
+    > "$TMPDIR/verify/<repo>/env"
+```
+
+The root lands on the phobos drive when the session can write there, else on the internal disk. Only vdrn-studio has phobos. Check the caches folder before any `mkdir`: with the drive unplugged, a folder made under `/Volumes/phobos` sits on the internal disk, and the drive then mounts as "phobos 1". A sandbox that cannot write to phobos also falls back. Name the root on the Assumed line.
+
+Prefix every run with the env file: `env $(cat "$TMPDIR/verify/<repo>/env") <command>`. Each Bash call starts a fresh shell, so an `export` does not carry over. The variables do nothing in a repo without Cargo.
+
+- `CARGO_TARGET_DIR` and `CARGO_BUILD_BUILD_DIR` give every extract of one repo the same build output. Cargo builds each dependency once, and its lock on that folder queues concurrent builds. On vdrn-studio, `~/.zshenv` sets `CARGO_BUILD_BUILD_DIR` to one folder per workspace path, so without the override each extract builds from scratch.
+- `CARGO_BUILD_JOBS=4` caps parallel `rustc` jobs.
+- `RUST_TEST_THREADS=4` caps libtest's test threads. It does not cap nextest.
+- `CARGO_PROFILE_DEV_DEBUG=line-tables-only` cuts memory at link time. Test builds inherit the dev profile.
 
 ### Executed
 
@@ -231,6 +260,10 @@ timeout -k 10 <limit> <runner> <args>    # exit 124: the limit killed the run
 ```
 
 Set `<limit>` to a few times the run's normal duration. Never pass `--foreground`, because it signals only the direct child.
+
+Put the env prefix before `timeout`: `env $(cat <env file>) timeout -k 10 <limit> <runner> <args>`.
+
+A Rust run builds first, with `cargo test --no-run` under its own longer limit. Then the timed run only tests. Otherwise a cold build or a wait on Cargo's lock counts against `<limit>`, and a killed build reads as red (hang).
 
 A script that runs tests itself starts each run in a new session and kills that group on timeout. `subprocess.run(..., timeout=)` kills only the direct child, so it leaks the binary:
 
@@ -269,6 +302,8 @@ C2 <sentence>
 Diff: <path to the base..tip diff>
 Code: <path to the tip extract>. Read it; run anything there.
 Keep every edit and scratch file inside it, and restore what you change.
+Prefix every command with env $(cat <env file path>). It shares the build output
+and caps its memory.
 
 Return one finding per line:
 <C-id or "uncovered"> — <what fails> — reproducing input: <exact input, state or command>
