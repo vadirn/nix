@@ -50,7 +50,7 @@ Write valid and invalid cases for every rule, including a comment-like string an
 ## 4. Sweep
 
 1. Run `ast-grep scan --json=compact` from the repo root and keep the JSON.
-2. Delete each hit by byte range, from the end of each file backwards. A Rust doc node's text ends in its newline, so subtract 1 from its end offset first. Drop the line when it becomes blank, and otherwise trim its trailing whitespace.
+2. Delete each hit by byte range, from the end of each file backwards. A Rust doc node's text ends in its newline, so subtract 1 from its end offset first. A Blood doc's range already stops before the newline, so use its end offset as it is. For another grammar, check whether `.text` ends in `\n` before deleting. Drop the line when it becomes blank, and otherwise trim its trailing whitespace.
 3. Remove the blank lines this leaves after an opening bracket, before a closing one, or next to another blank line.
 4. Run the formatter's check before and after, and fix only the diffs that are new. A formatter on a dirty baseline rewrites code nobody touched.
 5. Rescan until clean. Build and test what the environment can run, and name what it cannot.
