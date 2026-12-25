@@ -17,8 +17,8 @@ in {
   home.file.".local/bin/skills-add".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/scripts/skills-add.sh";
   home.file.".local/bin/build-claude-md".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/claude/build-claude-md.sh";
   home.file.".local/bin/sync-agents".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/scripts/sync-agents.sh";
-  home.file.".local/bin/pr-template".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/scripts/pr-template.sh";
-  home.file.".local/bin/pr-gif".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/scripts/pr-gif.py";
+  home.file.".local/bin/pr-template".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/skills/git/scripts/pr-template.sh";
+  home.file.".local/bin/pr-gif".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/agents/skills/git/scripts/pr-gif.py";
 
   # Claude Code is not packaged in nixpkgs; this activation intentionally
   # performs an impure network fetch to install the official binary.

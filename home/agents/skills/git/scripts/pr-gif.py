@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-LIBRARY = Path(__file__).resolve().parent.parent / "skills/git/references/gifs.json"
+LIBRARY = Path(__file__).resolve().parent.parent / "references/gifs.json"
 MAX_BYTES = 5 * 1024 * 1024  # GitHub's image proxy refuses a larger image
 
 

@@ -2,6 +2,8 @@
 
 Create a pull request from the current branch.
 
+The `gh pr` and `gh repo view` calls below are the default. When one fails with `GitHub GraphQL is not available`, as in a cloud session, use its REST form from `github-rest.md` for the rest of the run.
+
 ```
 // Gather state (parallel)
 status = Bash(git status)
@@ -30,7 +32,10 @@ else if ahead: Bash(git push)
 existing = Bash(gh pr view --json url,state -q '.url' 2>/dev/null)
 
 // Template (deterministic resolution via pr-template) — shared by create and update paths
-out = Bash(pr-template)
+// dir: the skill base directory. Each command falls back to the skill's own copy when PATH has none
+pr_template = Bash(command -v pr-template || echo "<dir>/scripts/pr-template.sh")
+pr_gif      = Bash(command -v pr-gif || echo "<dir>/scripts/pr-gif.py")
+out = Bash("<pr_template>")
 mode = first line of out, stripped of "MODE: " prefix    // single | multi | default — see §PR creation details
 rest = lines after the first
 
@@ -41,8 +46,8 @@ else:
   template_content = rest    // single or default — both deliver content directly
 
 if template_content has a gif section:
-    titles = Bash(pr-gif)                    // pick the one that fits the net change
-    gif = Bash(pr-gif "<chosen title>")      // the embed line; the body puts gif in the section, see §PR creation details
+    titles = Bash("<pr_gif>")                // pick the one that fits the net change
+    gif = Bash("<pr_gif>" "<chosen title>")  // the embed line; the body puts gif in the section, see §PR creation details
 
 // The section /verify wrote for this branch, if any — see §PR creation details
 verification = Bash(cat "$TMPDIR/verify/$(basename <git-root>)/<branch>.md" 2>/dev/null)
@@ -85,7 +90,7 @@ if the change is visual: do("suggest the user record a screencast and add it und
 - **Draft by default.** Pass `--draft`. Omit only when user says "no draft" or "ready". The draft is the review step, so create it without asking the user to confirm the title and body.
 - **Link a stacked PR.** `--base` sets the base branch but does not put the PR in a GitHub stack. When the base is another open PR's branch, run `gh stack link <base PR> <new PR>` after `gh pr create`. Given PR numbers, it pushes nothing. When the base PR already sits in a stack, list every PR in the stack, bottom first, then the new one: `gh stack link <bottom> … <base PR> <new PR>`. Naming only the base PR and the new one fails with "this would remove #<bottom> from the stack". Open a PR for every branch below first. A link whose bottom PR does not target the default branch moves that PR's base to the default branch, and GitHub then refuses base edits on a stacked PR. To recover, run `gh stack unstack <stack number>`, then `gh pr edit <PR> --base <branch>`.
 - **Title:** `<prefix>: <message>`, lowercase after prefix, <70 chars, focus on WHY — the same form a commit takes. The PR title becomes the commit message on squash-and-merge, so the prefix comes from the contract test applied to the branch's net change, not to any one commit.
-- **Body:** Always start from a template. The `pr-template` script (at `home/agents/scripts/pr-template.sh`) resolves which template to use and prints one of three modes on its first line: `MODE: single` (full template content follows), `MODE: multi` (one repo-relative `.md` path per line — ask the user which), or `MODE: default` (the colocated `pr-template.md` default follows; used when the repo ships no template). In every mode the resulting body keeps the template's headings, emoji, and section count verbatim. One exception is an optional section: a template region `<!-- optional: <when> -->` … `<!-- /optional -->` that holds its heading. Drop the whole region, heading and all, when `<when>` does not hold. Otherwise keep the section and drop only the two region comments. Only the placeholder content gets filled in from the diff and log. Replace each comment with the content it asks for. Keep a comment only in a section you cannot fill from the diff and log. The one section a body may add is `## Verification`, which `/verify` writes. Append it verbatim after the template's last section, its `<!-- verify: tip <sha> -->` marker included. Add no other section.
+- **Body:** Always start from a template. The `pr-template` script (`scripts/pr-template.sh` in this skill) resolves which template to use and prints one of three modes on its first line: `MODE: single` (full template content follows), `MODE: multi` (one repo-relative `.md` path per line — ask the user which), or `MODE: default` (the colocated `pr-template.md` default follows; used when the repo ships no template). In every mode the resulting body keeps the template's headings, emoji, and section count verbatim. One exception is an optional section: a template region `<!-- optional: <when> -->` … `<!-- /optional -->` that holds its heading. Drop the whole region, heading and all, when `<when>` does not hold. Otherwise keep the section and drop only the two region comments. Only the placeholder content gets filled in from the diff and log. Replace each comment with the content it asks for. Keep a comment only in a section you cannot fill from the diff and log. The one section a body may add is `## Verification`, which `/verify` writes. Append it verbatim after the template's last section, its `<!-- verify: tip <sha> -->` marker included. Add no other section.
 - **Show changed calls.** When a module diagram would explain the change, follow [PR module diagrams](pr-diagram.md). Place its embed in How or a template section that accepts diagrams.
 - **Fill the gif section from the library.** A template section that asks for a GIF, such as `## 👏 Accompanying gif`, takes one GIF. From the titles `pr-gif` lists, pick the one that fits the branch's net change best. Replace the section's comment with the line `pr-gif "<title>"` prints, the `![](…)` embed. A bare title renders as plain text, so the section never holds one. Before writing the body file, check that the section's one line starts with `![](`.
 - **Fill before/after in text.** A section that asks for a before/after, such as `## 🎬 Before / after`, shows what a user runs and what they get, before and after. One changed behaviour takes a **Before** part and an **After** part. Several take a table with a Before and an After column, one row per behaviour. A part holds a command and its output in a code block, or a sentence naming what the screen shows. A table cell holds inline code only, so multi-line output takes the two parts. Take Before from the old code path and After from the new one. For a new command, Before says what a user had to do without it. Quote output only from a real run; otherwise describe it and say no run produced it. A screencast adds to the text for a visual change. It never replaces the text, so the section never ships as its comment alone.
@@ -108,7 +113,7 @@ if the change is visual: do("suggest the user record a screencast and add it und
   Bash(gh pr create --base <base> --title "<title>" --body-file <artifact_dir>/pr.md --draft)
   Bash(rm -f <artifact_dir>/pr.md)
   ```
-  The message hook checks the title, the body file and the repo's template before `gh pr create` or `gh pr edit` runs (`commit-hook.md` says how). On a refusal, apply each fix, rewrite `pr.md`, and run the command again. If you think a finding is wrong, stop and ask the user.
+  Where the message hook is installed, it checks the title, the body file and the repo's template before `gh pr create` or `gh pr edit` runs (`commit-hook.md` says how). On a refusal, apply each fix, rewrite `pr.md`, and run the command again. If you think a finding is wrong, stop and ask the user.
 
 ## Rules
 

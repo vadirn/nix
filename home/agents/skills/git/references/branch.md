@@ -6,7 +6,7 @@ Create a feature branch named `<prefix>/<slug>`, cut from an up-to-date default 
 // Gather state (parallel)
 status  = Bash(git status)
 branch  = Bash(git rev-parse --abbrev-ref HEAD)
-default = Bash(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)
+default = Bash(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)   // refused for GraphQL: github-rest.md
 
 // Name
 prefix = do("pick feat | fix | chore by the contract test in prefix.md, applied to the branch's planned work as a whole")

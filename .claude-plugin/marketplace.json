@@ -1,0 +1,35 @@
+{
+  "name": "vadirn",
+  "owner": {
+    "name": "Vadim Kotov"
+  },
+  "description": "Vadim Kotov's Claude Code skills that work without his Macs",
+  "plugins": [
+    {
+      "name": "vdrn",
+      "description": "Skills for git, reasoning, planning and verification that run on any machine or in a cloud session",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./home/agents/skills/affirm",
+        "./home/agents/skills/debate",
+        "./home/agents/skills/explain",
+        "./home/agents/skills/git",
+        "./home/agents/skills/glossary",
+        "./home/agents/skills/grade",
+        "./home/agents/skills/handoff",
+        "./home/agents/skills/justify",
+        "./home/agents/skills/logic-check",
+        "./home/agents/skills/markitdown",
+        "./home/agents/skills/playground",
+        "./home/agents/skills/probe",
+        "./home/agents/skills/prototype",
+        "./home/agents/skills/pseudocode",
+        "./home/agents/skills/ready-or-not",
+        "./home/agents/skills/select-tests",
+        "./home/agents/skills/variants",
+        "./home/agents/skills/verify"
+      ]
+    }
+  ]
+}
