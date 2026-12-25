@@ -2,7 +2,9 @@
 
 Prefer `gh pr` and `gh repo view` wherever they work. They call GitHub's GraphQL API, and a Claude Code cloud session's proxy refuses it with a 403: `GitHub GraphQL is not available from Claude Code sessions`. Only on that refusal, run the REST call below in place of the command. Any other failure (a hook's refusal, no login, no network) keeps `gh pr`: fix its cause or tell the user.
 
-Use the PR URL's owner, repository and number for every request, even in a fork. For `https://github.com/upstream/project/pull/42`, `<repo>` is `upstream/project` and `<n>` is `42`. Without a URL, take `<repo>` from `git remote get-url origin` (the final `owner/name` without `.git`). `<owner>` is its first half. For checks, read `<head sha>` from that PR's `.head.sha`.
+For a PR URL, go straight to the numbered calls. Use its owner, repository and number for every request, even in a fork. For `https://github.com/upstream/project/pull/42`, `<repo>` is `upstream/project` and `<n>` is `42`. For checks, read `<head sha>` from that PR's `.head.sha`.
+
+Without a URL, take `<repo>` from `git remote get-url origin` (the final `owner/name` without `.git`). For a branch lookup, `<owner>` owns the head branch, which may live in a fork.
 
 In the shell running the call, set `branch` to the branch being looked up or opened and `base` to the target from `pr.md`. Read the current branch with `branch=$(git branch --show-current)`. Shell-quote any literal values and keep the quoted expansions below so names like `feat/a&b` pass intact.
 
@@ -25,13 +27,14 @@ In the shell running the call, set `branch` to the branch being looked up or ope
 
 ## Review decisions
 
-GitHub [lists reviews in chronological order](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request). Keep each reviewer's last undismissed approval or request for changes across all pages. A later `COMMENTED` or `PENDING` review leaves that decision in place.
+GitHub [lists reviews in chronological order](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request). Keep each reviewer's last undismissed approval or request for changes across all pages. A later `COMMENTED` or `PENDING` review leaves that decision in place. Group by user ID across login changes. When GitHub omits the user, keep that review separate and report its author as unknown.
 
 ```bash
 set -o pipefail
 gh api --paginate --slurp repos/<repo>/pulls/<n>/reviews |
-  jq 'reduce (.[][] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED"))
-      as $review ({}; .[$review.user.login] = $review.state)'
+  jq '[.[][] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED")]
+      | group_by(.user.id // .user.login // [.id])
+      | map(last | {reviewer: .user.login, state})'
 ```
 
 Report those decisions only if the call succeeds. REST omits `reviewDecision`. Report the overall decision as unavailable when you cannot verify the [repository's review requirements](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews) and which reviews count.

@@ -32,17 +32,25 @@ class GitHubRestTests(unittest.TestCase):
         command = REFERENCE.split("```bash\n")[1].split("```")[0]
         command = command.replace("<repo>", "owner/project").replace("<n>", "42")
 
-        def review(login, state):
-            return {"user": {"login": login}, "state": state}
-
+        alice = {"id": 10, "login": "alice"}
+        bob = {"id": 20, "login": "bob"}
+        renamed = {"id": 20, "login": "robert"}
         pages = [
-            [review("a", "CHANGES_REQUESTED"), review("b", "CHANGES_REQUESTED")],
             [
-                review("a", "COMMENTED"),
-                review("b", "APPROVED"),
-                review("c", "DISMISSED"),
+                {"user": alice, "state": "CHANGES_REQUESTED"},
+                {"user": bob, "state": "CHANGES_REQUESTED"},
             ],
-            [review("b", "PENDING"), review("d", "COMMENTED")],
+            [
+                {"user": alice, "state": "COMMENTED"},
+                {"user": renamed, "state": "APPROVED"},
+                {"user": {"login": "cam"}, "state": "DISMISSED"},
+                {"id": 1, "state": "APPROVED", "user": None},
+            ],
+            [
+                {"user": renamed, "state": "PENDING"},
+                {"user": {"login": "dan"}, "state": "COMMENTED"},
+                {"id": 2, "state": "CHANGES_REQUESTED", "user": None},
+            ],
         ]
         stub = """gh() {
             [[ "$*" == "api --paginate --slurp repos/owner/project/pulls/42/reviews" ]] &&
@@ -54,8 +62,14 @@ class GitHubRestTests(unittest.TestCase):
             input=json.dumps(pages),
             text=True,
         )
-        self.assertEqual(
-            json.loads(output), {"a": "CHANGES_REQUESTED", "b": "APPROVED"}
+        self.assertCountEqual(
+            json.loads(output),
+            [
+                {"reviewer": "alice", "state": "CHANGES_REQUESTED"},
+                {"reviewer": "robert", "state": "APPROVED"},
+                {"reviewer": None, "state": "APPROVED"},
+                {"reviewer": None, "state": "CHANGES_REQUESTED"},
+            ],
         )
         failed = subprocess.run(
             ["bash", "-c", "gh() { return 1; }\n" + command], check=False
