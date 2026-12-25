@@ -44,20 +44,25 @@ class IsolationTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(link.name, result.stderr)
 
-    def test_failed_scan_is_not_a_clean_copy(self):
-        (self.tools / "find").unlink()
+    def test_case_variant_matches_only_on_case_insensitive_volumes(self):
+        variant = self.checkout.with_name("LIVE REPO")
+        (variant / ".git").mkdir(parents=True, exist_ok=True)
+        (self.copy / "link").symlink_to(variant / ".git")
+        self.assertEqual(self.scan().returncode != 0, variant.samefile(self.checkout))
+
+    def test_checkout_name_ending_in_newline(self):
+        self.checkout = self.checkout.with_name("live repo\n")
+        subprocess.run(["git", "init", "-q", self.checkout], check=True)
+        (self.copy / "link").symlink_to(self.checkout / ".git")
         self.assertNotEqual(self.scan().returncode, 0)
 
-    def test_failed_checkout_lookup_stops_before_testing(self):
-        for name in ("git", "realpath"):
+    def test_failed_scan_is_not_a_clean_copy(self):
+        for name in ("git", "find"):
             with self.subTest(tool=name):
                 tool = self.tools / name
                 target = tool.readlink()
                 tool.unlink()
-                tool.write_text("#!/bin/sh\npwd\nexit 1\n")
-                tool.chmod(0o755)
                 self.assertNotEqual(self.scan().returncode, 0)
-                tool.unlink()
                 tool.symlink_to(target)
 
     def test_unresolvable_link_stops_the_scan(self):

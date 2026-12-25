@@ -206,20 +206,23 @@ git archive <rev> | tar -x -C "$dir"
 
 Install the copy's dependencies inside it, from its own lockfile, with the repo's package manager. For bun: `bun install --cwd "$dir" --frozen-lockfile`. Bun clones packages from its global cache, so the install takes seconds. If the install fails, report why; the claims that need this copy end unverified.
 
-Before running tests, scan the copy for symlinks into the live checkout. Run this from the checkout with `dir` set to the extract. It works without `fd`.
+Before running tests, scan the copy for symlinks into the live checkout. Run this in Bash from the checkout with `dir` set to the extract. `--show-cdup` gives the relative path back to the root. Compare the link and each resolved parent by file identity so a different spelling on a case-insensitive volume still matches.
 
 ```bash
 set -o pipefail
-checkout=$(git rev-parse --show-toplevel) || exit 1
-checkout=$(realpath "$checkout") || exit 1
+checkout=$(git rev-parse --show-cdup) || exit 1
+checkout=${checkout:-.}
 find "$dir" -type l -print0 | while IFS= read -r -d '' link; do
     target=$(realpath "$link") || exit 1
-    case "$target" in
-        "$checkout"|"$checkout"/*)
-            printf '%s -> %s\n' "$link" "$target" >&2
+    ancestor=$link
+    while [[ -n "$ancestor" ]]; do
+        if [[ "$ancestor" -ef "$checkout" ]]; then
+            printf 'Link into checkout: %s\n' "$link" >&2
             exit 1
-            ;;
-    esac
+        fi
+        target=${target%/*}
+        ancestor=$target
+    done
 done
 ```
 
