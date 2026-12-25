@@ -1,0 +1,6 @@
+id: no-doc-in-binary
+valid:
+  - "pub fn a() {}"
+invalid:
+  - "/// Draws the tab.\nfn draw() {}"
+  - "//! The tabs."

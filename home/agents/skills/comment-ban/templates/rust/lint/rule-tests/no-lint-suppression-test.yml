@@ -1,0 +1,7 @@
+id: no-lint-suppression
+valid:
+  - "#[derive(Debug)]\nstruct S;"
+invalid:
+  - "#[allow(clippy::too_many_arguments)]\nfn f() {}"
+  - "#[expect(dead_code)]\nfn f() {}"
+  - "#![allow(unused)]"

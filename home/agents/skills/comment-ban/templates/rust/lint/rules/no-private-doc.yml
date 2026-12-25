@@ -1,0 +1,19 @@
+id: no-private-doc
+language: rust
+severity: error
+files: ["src/**/*.rs"]
+ignores: ["src/main.rs", "src/bin/**/*.rs"]
+message: A doc comment documents a `pub` item of a library crate, and nothing else.
+note: |
+  Doc comments are kept only as the contract another crate reads.
+  This item is not `pub`, so no other crate sees it: delete the doc and let its name and type carry it.
+  If another crate needs it, make it `pub` and state its contract: inputs, outputs, errors, panics.
+rule:
+  kind: line_comment
+  has: {kind: outer_doc_comment_marker}
+  not:
+    precedes:
+      stopBy:
+        not:
+          any: [{kind: line_comment}, {kind: block_comment}, {kind: attribute_item}]
+      has: {kind: visibility_modifier, regex: '^pub$'}

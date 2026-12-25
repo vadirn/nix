@@ -1,0 +1,11 @@
+id: no-doc-in-binary
+language: rust
+severity: error
+files: ["tests/**/*.rs", "src/main.rs", "src/bin/**/*.rs"]
+message: Doc comments are banned here. No crate links against this code, so it has no contract to document.
+note: |
+  Delete the doc. Say it with the item's name and types instead.
+  A test documents behaviour with its name: rename the test to the claim the doc made.
+rule:
+  kind: line_comment
+  has: {kind: doc_comment}

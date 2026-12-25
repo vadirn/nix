@@ -1,0 +1,18 @@
+id: doc-states-contract
+language: rust
+severity: error
+files: ["src/**/*.rs"]
+ignores: ["src/main.rs", "src/bin/**/*.rs"]
+message: A doc states the contract, not the reasoning behind it.
+note: |
+  Say what the item takes, returns and guarantees, and how it fails. Cut the rest:
+  - Why it is built this way: the commit message.
+  - A limit you mean to lift later: an open item in the tracker, not the doc.
+  - A warning not to change it: a test that fails when it changes.
+  A tracker id resolves to nothing for a reader who has only the repo.
+rule:
+  kind: line_comment
+  has: {kind: doc_comment}
+  any:
+    - regex: '(?i)\b(because|since|so that|in order to|workaround|hack|for now|temporar\w*|until (we|someone|it can)|best[- ]effort|ideally|unfortunately|historically|legacy|for (backwards? )?compat\w*|todo|fixme|xxx|note:|important:|do not (change|remove)|we|our|us)\b'
+    - regex: '\b[A-Z][A-Z0-9]+-[0-9A-Z]{3,}\b|#[0-9]+\b'

@@ -1,0 +1,11 @@
+id: no-module-doc
+language: rust
+severity: error
+files: ["src/**/*.rs"]
+ignores: ["src/lib.rs", "src/main.rs", "src/bin/**/*.rs"]
+message: Module docs (`//!`) are banned. The module's name and its `pub` items say what it holds.
+note: |
+  If the name does not say it, rename the module. Crate-level docs stay in lib.rs.
+rule:
+  kind: line_comment
+  has: {kind: inner_doc_comment_marker}
