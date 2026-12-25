@@ -167,7 +167,8 @@
   },
   "enabledPlugins": {
     "typescript-lsp@claude-plugins-official": true,
-    "rust-analyzer-lsp@claude-plugins-official": true
+    "rust-analyzer-lsp@claude-plugins-official": true,
+    "kit@synced": false
   },
   "extraKnownMarketplaces": {},
   "outputStyle": "Simplified",
