@@ -48,6 +48,18 @@ class IsolationTests(unittest.TestCase):
         (self.tools / "find").unlink()
         self.assertNotEqual(self.scan().returncode, 0)
 
+    def test_failed_checkout_lookup_stops_before_testing(self):
+        for name in ("git", "realpath"):
+            with self.subTest(tool=name):
+                tool = self.tools / name
+                target = tool.readlink()
+                tool.unlink()
+                tool.write_text("#!/bin/sh\npwd\nexit 1\n")
+                tool.chmod(0o755)
+                self.assertNotEqual(self.scan().returncode, 0)
+                tool.unlink()
+                tool.symlink_to(target)
+
     def test_unresolvable_link_stops_the_scan(self):
         link = self.copy / "loop"
         link.symlink_to(link)
