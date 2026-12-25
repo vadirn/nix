@@ -1,0 +1,7 @@
+ruleDirs: [lint/rules]
+testConfigs:
+  - testDir: lint/rule-tests
+customLanguages:
+  blood:
+    libraryPath: lint/grammars/blood.so
+    extensions: [blood]

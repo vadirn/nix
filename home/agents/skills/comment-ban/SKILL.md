@@ -3,7 +3,7 @@ name: comment-ban
 description: >
   Set up a lint-enforced ban on code comments in a repo with ast-grep: rules whose messages name
   the fix, a sweep that deletes the existing comments and encodes what they knew, and a CI list of
-  the comments the ban still allows. Polyglot; Rust templates included. Triggers: /comment-ban,
+  the comments the ban still allows. Polyglot; Rust and Blood templates included. Triggers: /comment-ban,
   "ban comments", "lint comments away", "comment sweep", "enforce no comments". Skip for judging
   one comment in review (read the diff) and for detecting missing docs on public APIs.
 ---
@@ -18,7 +18,8 @@ Bundled with this skill, at `dir` (this file's folder):
 
 - `references/kinds.md`: the verified comment node kinds per language, and how to check them.
 - `templates/rust/`: `sgconfig.yml`, 8 rules with tests, and the inventory rule, from the first run (vadirn/writer-harness#372). `ast-grep test --skip-snapshot-tests` passes inside it.
-- `scripts/changed-comments.sh [base] [inventory-dir]`: prints `file:line: text` for each allowed comment a branch adds or changes.
+- `templates/blood/`: 4 rules with tests and the inventory rule for Blood, a language ast-grep loads as a custom grammar. `references/kinds.md` says how to build `lint/grammars/blood.so`; the tests pass once it is built.
+- `scripts/changed-comments.sh [base] [inventory-dir]`: prints `file:line: text` for each allowed comment a branch adds or changes. `AST_GREP_SCAN_ARGS` passes extra flags to each `ast-grep scan`.
 
 ## 1. Inventory
 
@@ -33,7 +34,7 @@ Ask the person once, with a recommendation. Candidates: docs on public items of 
 
 ## 3. Write the rules
 
-Copy `dir/templates/rust/` for Rust, then set each rule's `files` and `ignores` to the repo's layout. They resolve against the folder that holds `sgconfig.yml`, while a scan covers only the directory it runs from, so scan from the root. For another language, write the same rules against its kinds. Put `sgconfig.yml` at the repo root with `ruleDirs: [lint/rules]` and `testConfigs: [{testDir: lint/rule-tests}]`.
+Copy `dir/templates/rust/` for Rust or `dir/templates/blood/` for Blood, then set each rule's `files` and `ignores` to the repo's layout. They resolve against the folder that holds `sgconfig.yml`, while a scan covers only the directory it runs from, so scan from the root. For another language, write the same rules against its kinds. Put `sgconfig.yml` at the repo root with `ruleDirs: [lint/rules]` and `testConfigs: [{testDir: lint/rule-tests}]`.
 
 One rule per reason a comment exists, each `severity: error`:
 
@@ -96,6 +97,6 @@ The checkout step needs `fetch-depth: 0`, or the base ref is missing.
 
 ## 7. Wire it in
 
-1. Add ast-grep and jq to the dev shell or CI image, and a CI step: `ast-grep test --skip-snapshot-tests && ast-grep scan`.
+1. Add ast-grep and jq to the dev shell or CI image, and a CI step: `ast-grep test --skip-snapshot-tests && ast-grep scan`. A custom grammar such as Blood's also needs its build step before this one, and `--custom-languages allow` on ast-grep 0.50.0 or later (`references/kinds.md`).
 2. Replace the repo's comment-policy prose with one line that points to the rules and the script.
 3. Open a draft PR that lists the rules, the sweep counts, what was encoded, and what is left open.

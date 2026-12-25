@@ -1,0 +1,16 @@
+id: doc-length
+language: blood
+severity: error
+files: ["**/*.blood"]
+message: A doc holds three lines at most. Move what does not fit into the item's types.
+note: |
+  A summary sentence and what the signature cannot say fit in three lines.
+  A wire format belongs in types, a state rule in an enum, an ordering rule in a test.
+rule:
+  kind: doc_comment
+  follows:
+    kind: doc_comment
+    follows:
+      kind: doc_comment
+      follows:
+        kind: doc_comment

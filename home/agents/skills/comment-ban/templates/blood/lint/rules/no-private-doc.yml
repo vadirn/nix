@@ -1,0 +1,17 @@
+id: no-private-doc
+language: blood
+severity: error
+files: ["**/*.blood"]
+message: A doc comment documents a `pub` item, and nothing else.
+note: |
+  Doc comments are kept only as the contract another module reads.
+  This item is not `pub`, so nothing outside sees it: delete the doc and let its name and type carry it.
+  If another module needs it, make it `pub` and state its contract: inputs, outputs, failures.
+rule:
+  kind: doc_comment
+  not:
+    precedes:
+      stopBy:
+        not:
+          any: [{kind: doc_comment}, {kind: line_comment}]
+      has: {kind: visibility, regex: '^pub$'}

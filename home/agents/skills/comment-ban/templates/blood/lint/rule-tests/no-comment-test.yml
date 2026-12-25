@@ -1,0 +1,8 @@
+id: no-comment
+valid:
+  - "/// Doc.\npub fn a() {}"
+  - "fn b() { let s = \"// in a string\" }"
+invalid:
+  - "fn b() {\n    // explains\n    let x = 1\n}"
+  - "fn b() {\n    let x = 1 // trailing\n}"
+  - "// ── section ──\nfn c() {}"

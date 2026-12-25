@@ -1,0 +1,17 @@
+id: no-comment
+language: blood
+severity: error
+files: ["**/*.blood"]
+message: Comments are banned. Delete this one and make the code say it.
+note: |
+  A comment is an unenforced claim, and the next agent copies it as precedent.
+  Pick the fix that removes the need for it:
+  - It explains what the code does: rename the binding or extract a function whose name says it.
+  - It states an invariant ("never empty", "always sorted"): make a type that cannot hold the bad value.
+  - It warns "do not change X": write the test that fails when X changes.
+  - It justifies a workaround: fix the cause, or leave the workaround bare so review sees it.
+  - It records why the design is this way: put that in the commit message.
+  - It labels a section: split the file into modules named for each section.
+  An external system's misbehaviour (a provider, the OS, a library) belongs in a test named for it.
+rule:
+  kind: line_comment

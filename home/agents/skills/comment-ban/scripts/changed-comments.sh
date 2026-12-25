@@ -15,9 +15,10 @@ test -n "$ranges" || exit 0
 
 files=()
 while IFS= read -r f; do files+=("$f"); done < <(cut -f1 <<<"$ranges" | sort -u)
+read -ra scan_args <<<"${AST_GREP_SCAN_ARGS:-}"
 
 for rule in "$inventory"/*.yml; do
-  ast-grep scan -r "$rule" --json=stream "${files[@]}"
+  ast-grep scan ${scan_args[@]+"${scan_args[@]}"} -r "$rule" --json=stream "${files[@]}"
 done |
   jq -r '
     .range as $r
