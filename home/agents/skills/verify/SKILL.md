@@ -206,13 +206,24 @@ git archive <rev> | tar -x -C "$dir"
 
 Install the copy's dependencies inside it, from its own lockfile, with the repo's package manager. For bun: `bun install --cwd "$dir" --frozen-lockfile`. Bun clones packages from its global cache, so the install takes seconds. If the install fails, report why; the claims that need this copy end unverified.
 
-Then check that no link in the copy resolves into the checkout:
+Before running tests, scan the copy for symlinks into the live checkout. Run this from the checkout with `dir` set to the extract. It works without `fd`.
 
 ```bash
-fd -HI -t l . "$dir" -x readlink -f {} | rg -F "$(realpath <checkout>)"
+set -o pipefail
+checkout=$(git rev-parse --show-toplevel) || exit 1
+checkout=$(realpath "$checkout") || exit 1
+find "$dir" -type l -print0 | while IFS= read -r -d '' link; do
+    target=$(realpath "$link") || exit 1
+    case "$target" in
+        "$checkout"|"$checkout"/*)
+            printf '%s -> %s\n' "$link" "$target" >&2
+            exit 1
+            ;;
+    esac
+done
 ```
 
-Any output is a link into the checkout, such as a symlinked `node_modules`. A run would then import the checkout's code. Remove each such link, install instead, and run the check again.
+Only exit 0 clears the copy for testing. For a link into the checkout, such as a symlinked `node_modules`, replace the link in the copy with a local install and repeat the scan. If the scan fails or cannot run, the claims that need this copy stay unverified.
 
 A hook may refuse `rm -rf` outside the project. List the extracts left in the report, so the user can remove them.
 
