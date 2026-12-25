@@ -49,6 +49,8 @@ Each step names the force it serves.
 // Resolve the change
 if target is a PR number:
     pr = Bash(gh pr view <n> --json state,headRefOid,headRefName,mergeCommit,baseRefName,body,commits)
+        // refused because GraphQL is not available, as in a cloud session: gh api repos/<owner>/<repo>/pulls/<n>
+        // (merged, head.sha, head.ref, merge_commit_sha, base.ref, body), plus /commits for the list
     branch = pr.headRefName
     if pr.state == MERGED:
         tip = pr.mergeCommit.oid; base = <tip>^1    // main before the merge

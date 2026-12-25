@@ -37,6 +37,8 @@ Bash(git status)
 
 ## The message hook
 
+This section applies where the hook is installed, on the user's Macs. Elsewhere, such as a cloud session, check the message against §Message style yourself.
+
 A PreToolUse hook checks every `git commit` before it runs. It sends the message and the diff git will commit to the Trinket workflow `git.message`. A failed rule refuses the commit, with one fix per finding.
 
 - **Apply each fix, then commit again.** Rewrite the message file: `rm -f` it, then `Write` it fresh.
