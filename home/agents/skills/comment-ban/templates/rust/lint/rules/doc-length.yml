@@ -1,0 +1,21 @@
+id: doc-length
+language: rust
+severity: error
+files: ["src/**/*.rs"]
+ignores: ["src/main.rs", "src/bin/**/*.rs"]
+message: A doc holds three lines at most. Move what does not fit into the item's types.
+note: |
+  A summary sentence and what the signature cannot say fit in three lines.
+  A wire format belongs in serde types, a state rule in an enum, an ordering rule in a test.
+rule:
+  kind: line_comment
+  has: {kind: outer_doc_comment_marker}
+  follows:
+    kind: line_comment
+    has: {kind: outer_doc_comment_marker}
+    follows:
+      kind: line_comment
+      has: {kind: outer_doc_comment_marker}
+      follows:
+        kind: line_comment
+        has: {kind: outer_doc_comment_marker}

@@ -1,0 +1,8 @@
+id: no-private-doc
+valid:
+  - "/// Contract.\npub fn a() {}"
+  - "/// Contract.\n#[derive(Debug)]\npub struct S;"
+invalid:
+  - "/// Private.\nfn b() {}"
+  - "/// Crate only.\npub(crate) fn c() {}"
+  - "pub struct S {\n    /// Private field.\n    g: u8,\n}"

@@ -1,0 +1,7 @@
+id: doc-states-contract
+valid:
+  - "/// Lowers the cap for this call; it never raises it.\npub fn cap() {}"
+invalid:
+  - "/// Kept because the old engine needs it.\npub fn cap() {}"
+  - "/// Best effort for now.\npub fn cap() {}"
+  - "/// See BLOOD-1010.\npub fn cap() {}"

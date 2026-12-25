@@ -1,0 +1,6 @@
+id: doc-sections
+valid:
+  - "/// Opens the box.\n///\n/// # Errors\n/// The backend refused the spec.\npub fn open() {}"
+invalid:
+  - "/// Opens the box.\n///\n/// # Why\npub fn open() {}"
+  - "/// Opens the box.\n///\n/// # Examples\npub fn open() {}"

@@ -1,0 +1,10 @@
+id: doc-states-contract
+valid:
+  - "/// Lowers the host's output cap for this call; it never raises it.\npub fn cap() {}"
+  - "/// The argv that starts srt, such as a JS runtime followed by `dist/cli.js`.\npub fn argv() {}"
+invalid:
+  - "/// Never waived, because leaving them unenforced widens what the tool reaches.\npub fn gaps() {}"
+  - "/// The memory cap is best effort for now.\npub fn cap() {}"
+  - "/// Kept until we move to cgroups.\npub fn cap() {}"
+  - "/// See WRITER-1010.\npub fn cap() {}"
+  - "//! Workaround for the TS engine."

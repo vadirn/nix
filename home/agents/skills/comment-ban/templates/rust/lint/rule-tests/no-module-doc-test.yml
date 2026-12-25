@@ -1,0 +1,5 @@
+id: no-module-doc
+valid:
+  - "/// Item doc.\npub fn a() {}"
+invalid:
+  - "//! What this module holds.\npub fn a() {}"

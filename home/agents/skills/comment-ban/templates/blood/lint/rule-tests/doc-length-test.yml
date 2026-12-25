@@ -1,0 +1,5 @@
+id: doc-length
+valid:
+  - "/// One.\n/// Two.\n/// Three.\npub fn a() {}"
+invalid:
+  - "/// One.\n/// Two.\n/// Three.\n/// Four.\npub fn a() {}"

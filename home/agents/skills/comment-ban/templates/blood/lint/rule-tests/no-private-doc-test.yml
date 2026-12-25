@@ -1,0 +1,8 @@
+id: no-private-doc
+valid:
+  - "/// Contract.\npub fn a() {}"
+  - "/// Contract.\n/// More.\npub fn a() {}"
+  - "/// Contract.\n@inline\npub fn a() {}"
+invalid:
+  - "/// Private.\nfn b() {}"
+  - "/// Private.\npriv fn b() {}"

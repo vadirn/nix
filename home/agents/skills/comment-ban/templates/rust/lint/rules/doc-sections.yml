@@ -1,0 +1,13 @@
+id: doc-sections
+language: rust
+severity: error
+files: ["src/**/*.rs"]
+ignores: ["src/main.rs", "src/bin/**/*.rs"]
+message: A doc takes only the sections `# Errors`, `# Panics` and `# Safety`.
+note: Anything else under a heading is prose the types do not enforce. Delete it.
+rule:
+  kind: line_comment
+  has: {kind: doc_comment}
+  regex: '^//[/!]\s*#'
+  not:
+    regex: '^//[/!]\s*# (Errors|Panics|Safety)\s*$'

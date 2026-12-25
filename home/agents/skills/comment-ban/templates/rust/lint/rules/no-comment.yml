@@ -1,0 +1,25 @@
+id: no-comment
+language: rust
+severity: error
+files: ["src/**/*.rs", "tests/**/*.rs"]
+message: Comments are banned. Delete this one and make the code say it.
+note: |
+  A comment is an unenforced claim, and the next agent copies it as precedent.
+  Pick the fix that removes the need for it:
+  - It explains what the code does: rename the binding or extract a function whose name says it.
+  - It states an invariant ("never empty", "always sorted"): make a type that cannot hold the bad value.
+  - It warns "do not change X": write the test that fails when X changes.
+  - It justifies a workaround: fix the cause, or leave the workaround bare so review sees it.
+  - It records why the design is this way: put that in the commit message.
+  - It labels a section: split the file into modules named for each section.
+  An external system's misbehaviour (a provider, the OS, a crate) belongs in a test named for it.
+rule:
+  any:
+    - kind: block_comment
+    - any: [{kind: attribute_item}, {kind: inner_attribute_item}]
+      regex: '^#!?\[doc\s*='
+    - kind: line_comment
+      not:
+        any:
+          - has: {kind: doc_comment}
+          - regex: '^// SAFETY: '

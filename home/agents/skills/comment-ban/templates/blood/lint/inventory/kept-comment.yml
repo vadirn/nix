@@ -1,0 +1,6 @@
+id: kept-comment
+language: blood
+severity: hint
+message: A comment the lint allows. A reviewer judges whether it states a contract.
+rule:
+  kind: doc_comment

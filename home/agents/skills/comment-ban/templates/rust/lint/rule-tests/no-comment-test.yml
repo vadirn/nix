@@ -1,0 +1,11 @@
+id: no-comment
+valid:
+  - "/// Doc.\npub fn a() {}"
+  - "fn b() { let s = \"// in a string\"; }"
+  - "fn c() {\n    // SAFETY: the pointer is non-null.\n    unsafe { f() }\n}"
+invalid:
+  - "fn b() {\n    // explains\n    let x = 1;\n}"
+  - "fn b() { let x = 1; /* block */ }"
+  - "// ── section ──\nfn c() {}"
+  - "#[doc = \"hidden prose\"]\nfn d() {}"
+  - "fn e() { json!({\n    // inside a macro\n    \"a\": 1\n}); }"

@@ -1,0 +1,16 @@
+id: no-lint-suppression
+language: rust
+severity: error
+files: ["src/**/*.rs", "tests/**/*.rs"]
+message: Lint suppressions are banned. Fix what the lint found.
+note: |
+  A suppression is a comment the compiler reads: it says "this is fine" and the next agent copies it.
+  - clippy::too_many_arguments: group the arguments that travel together into a struct.
+  - dead_code, unused_variables and the like: delete the code. Git keeps it.
+  - clippy::type_complexity: name the type with a type alias or a struct.
+  - A lint that is wrong for the whole crate: turn it off once in Cargo.toml [lints], with the reason in the commit.
+rule:
+  any:
+    - kind: attribute_item
+    - kind: inner_attribute_item
+  regex: '^#!?\[(allow|expect)\('
