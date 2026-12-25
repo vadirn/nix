@@ -6,7 +6,7 @@
   "description": "Vadim Kotov's Claude Code skills that work without his Macs",
   "plugins": [
     {
-      "name": "kit",
+      "name": "vdrn",
       "description": "Skills for git, reasoning, planning and verification that run on any machine or in a cloud session",
       "source": "./",
       "strict": false,
