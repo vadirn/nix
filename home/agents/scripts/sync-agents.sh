@@ -2,8 +2,8 @@
 # Refresh all agent-related symlinks and rebuild CLAUDE.md.
 # Runnable without darwin-rebuild.
 #
-# Mirrors the agent-related `home.file.*` entries in home/claude.nix and
-# home/opencode.nix. Keep this list in sync with those files.
+# Mirrors the agent-related `home.file.*` entries in home/claude.nix,
+# home/codex.nix and home/opencode.nix. Keep this list in sync with those files.
 set -euo pipefail
 
 ROOT="${ROOT:-$HOME/nix}"
@@ -21,6 +21,8 @@ LINKS=(
   ".claude/agents|home/agents/agents"
   ".claude/output-styles|home/agents/output-styles"
   ".claude/statusline.sh|home/claude/statusline.sh"
+  ".agents/skills/vdrn|home/agents/plugins/vdrn/skills"
+  ".agents/skills/mac|home/agents/skills"
   ".config/opencode/opencode.json|home/opencode/opencode.json"
   ".config/opencode/AGENTS.md|home/agents/AGENTS.md"
 )
@@ -42,28 +44,12 @@ done
 
 bash "$ROOT/home/claude/build-claude-md.sh"
 
-AGENTS_SKILLS="$HOME/.agents/skills"
-CLAUDE_SKILLS="$HOME/.claude/skills"
-mkdir -p "$AGENTS_SKILLS" "$CLAUDE_SKILLS"
-find "$AGENTS_SKILLS" "$CLAUDE_SKILLS" -maxdepth 1 -type l -delete
-
-for src in "$ROOT/home/agents/skills/"*/ "$ROOT/home/agents/plugins/"*/skills/*/; do
-  [ -d "$src" ] || continue
-  [ -f "$src/SKILL.md" ] || continue
-  name=$(basename "$src")
-  ln -sfn "$src" "$AGENTS_SKILLS/$name"
-  ln -sfn "$src" "$CLAUDE_SKILLS/$name"
+# Earlier versions linked every skill by name. Those links would load each
+# skill a second time, beside its plugin.
+for dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
+  [ -d "$dir" ] || continue
+  find "$dir" -maxdepth 1 -type l -lname "$ROOT/home/agents/skills/*" \
+    -not -lname "$ROOT/home/agents/skills/*/?*" -delete
 done
-
-if [ -d "$HOME/.claude/plugins/cache" ]; then
-  find "$HOME/.claude/plugins/cache" -mindepth 3 -maxdepth 5 -type d -name skills | while read -r dir; do
-    for skill in "$dir"/*/; do
-      [ -f "$skill/SKILL.md" ] || continue
-      # This repo's own copy wins over an installed plugin's.
-      [ -L "$AGENTS_SKILLS/$(basename "$skill")" ] && continue
-      ln -sfn "$skill" "$AGENTS_SKILLS/$(basename "$skill")"
-    done
-  done
-fi
 
 echo "synced agent symlinks and rebuilt CLAUDE.md"

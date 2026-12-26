@@ -23,8 +23,6 @@ SCRIPT_PATH="$(resolve_path "$0")"
 REPO_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/../../.." && pwd -P)"
 SKILLS_DIR="$REPO_ROOT/home/agents/skills"
 PLUGINS_DIR="$REPO_ROOT/home/agents/plugins"
-CLAUDE_SKILLS="$HOME/.claude/skills"
-AGENTS_SKILLS="$HOME/.agents/skills"
 
 FORCE=0
 SUBDIR=""
@@ -204,20 +202,6 @@ EOF
   fi
 }
 
-ensure_symlinks() {
-  local name="$1"
-  local target
-  target="$(skill_dir "$name")"
-  mkdir -p "$CLAUDE_SKILLS" "$AGENTS_SKILLS"
-  local link
-  for link in "$CLAUDE_SKILLS/$name" "$AGENTS_SKILLS/$name"; do
-    if [ -e "$link" ] && [ ! -L "$link" ]; then
-      die "refuses to replace real path: $link"
-    fi
-    ln -sfn "$target" "$link"
-  done
-}
-
 install_skill() {
   local repo="$1" sha="$2" name="$3" src_dir="$4" narrow="$5" subdir="$6"
   local target
@@ -287,7 +271,6 @@ install_skill() {
     fi
   } > "$source_file"
 
-  ensure_symlinks "$name"
   local suffix=""
   [ -n "$subdir" ] && suffix=" (subdir: $subdir)"
   log "installed: $name (from $repo @ ${sha:0:7})$suffix"
@@ -320,12 +303,6 @@ cmd_remove() {
     log "warning: removing $name also drops $target/.diff — recover from git if uncommitted"
   fi
   rm -rf "$target"
-  local link
-  for link in "$CLAUDE_SKILLS/$name" "$AGENTS_SKILLS/$name"; do
-    if [ -L "$link" ]; then
-      rm -f "$link"
-    fi
-  done
   log "removed: $name"
 }
 

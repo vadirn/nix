@@ -12,7 +12,7 @@ description: >
 
 A handoff is one short-lived markdown file that carries work-state from one agent or session to the next. The writer reserves a temp path with `mktemp`, writes a filled template, and passes the path. The reader reads the path and acts. The file is the message: plain text both parties can inspect, not hidden context.
 
-Use /brief to compile an assignment from the conversation. Use /handoff brief to pass an assignment to a worker. Supply the published brief file or its Trinket run ID to preserve its wording and return instructions.
+Use /mac:brief to compile an assignment from the conversation. Use /handoff brief to pass an assignment to a worker. Supply the published brief file or its Trinket run ID to preserve its wording and return instructions.
 
 ## Write a handoff
 

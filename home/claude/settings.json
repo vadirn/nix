@@ -13,7 +13,7 @@
     "BASECAMP_STATS": "false",
     "CLAUDE_CODE_WORKFLOWS": "1",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/nix/home/claude/plugins/context-meter"
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/nix/home/claude/plugins/context-meter:~/nix/home/agents/plugins/vdrn:~/nix/home/agents/skills"
   },
   "attribution": {
     "commit": "",
@@ -21,8 +21,8 @@
   },
   "permissions": {
     "allow": [
-      "Skill(playground)",
-      "Skill(debate)",
+      "Skill(vdrn:playground)",
+      "Skill(vdrn:debate)",
       "Bash(git status *)",
       "Bash(git log *)",
       "Bash(git ls-tree *)",
@@ -45,7 +45,7 @@
       "Bash(gh run view *)",
       "Bash(gh run list *)",
       "Bash(gh pr create *)",
-      "Skill(vault)",
+      "Skill(mac:vault)",
       "Bash(ls *)",
       "Bash(date *)",
       "Bash(cat *)",
@@ -225,14 +225,8 @@
         "~/Pictures/vidgen",
         "$TMPDIR"
       ],
-      "denyRead": [
-        "~/.ssh"
-      ],
-      "allowRead": [
-        "~/.ssh/*.pub",
-        "~/.ssh/known_hosts",
-        "~/.ssh/allowed_signers"
-      ]
+      "denyRead": ["~/.ssh"],
+      "allowRead": ["~/.ssh/*.pub", "~/.ssh/known_hosts", "~/.ssh/allowed_signers"]
     },
     "credentials": {
       "files": [

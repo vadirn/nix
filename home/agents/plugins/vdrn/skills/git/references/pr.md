@@ -49,7 +49,7 @@ if template_content has a gif section:
     titles = Bash("<pr_gif>")                // pick the one that fits the net change
     gif = Bash("<pr_gif>" "<chosen title>")  // the embed line; the body puts gif in the section, see §PR creation details
 
-// The section /verify wrote for this branch, if any — see §PR creation details
+// The section /vdrn:verify wrote for this branch, if any — see §PR creation details
 verification = Bash(cat "$TMPDIR/verify/$(basename <git-root>)/<branch>.md" 2>/dev/null)
 if verification and its `<!-- verify: tip <sha> -->` line names a commit other than HEAD:
     keep = AskUserQuestion("The verification covers <sha>, not HEAD. Include it marked stale, or leave it out?")

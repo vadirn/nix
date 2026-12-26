@@ -21,10 +21,10 @@ Renders Mermaid diagrams and charts through the pinned `pele` package and embeds
 ## Procedure
 
 1. Write the Mermaid source. Put `accTitle:` (and `accDescr:` when the picture needs more than its title) on the line after the diagram keyword. Pele turns them into the SVG's `<title>` and `<desc>`, which stand in for the widget's screen-reader heading. `block`, `eventmodeling`, `sankey-beta` and `venn-beta` reject both lines with a parse error, so leave them out there; `ishikawa-beta`, `kanban` and `mindmap` drop both, and C4 drops `accTitle`.
-2. Render it:
+2. Render it, with `<skill-dir>` replaced by this skill's base directory:
 
    ```bash
-   bun ~/.claude/skills/chart/scripts/render.ts <<'EOF'
+   bun <skill-dir>/scripts/render.ts <<'EOF'
    flowchart LR
      accTitle: Request lifecycle
      A[Client] --> B[API] --> C[(Database)]

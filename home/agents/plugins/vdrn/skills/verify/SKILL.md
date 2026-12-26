@@ -4,7 +4,7 @@ description: >
   Produce evidence for each claim a finished change makes, before calling it done: restate each
   claim so a run can refute it, show its tests fail on the source before the change and on each
   removed condition, run one claim-directed review, then stop by rule. Emits a `## Verification`
-  section for the PR body. Triggers: /verify, "verify this change", "verify the PR", "is this
+  section for the PR body. Triggers: /vdrn:verify, "verify this change", "verify the PR", "is this
   really done", "prove the fix", "can these tests fail". Runs only when asked.
   Skip for a claim about existing behavior with no change under test (use /experiment), a general
   bug hunt (use /code-review), launching the app (use /run), or
@@ -355,7 +355,7 @@ No deterministic check fits a cost or timing claim, a prose-only finding, or a h
 
 ### State section
 
-The section has two readers. A PR reviewer reads from the top and stops once satisfied, so it opens with the verdict and says everything in plain words. The next `/verify` pass reads what is left open, so every open item keeps its reason and every unrun matrix cell stays. The marker line names the tip the section verified, so `/git pr` can tell a stale section by comparing it with HEAD.
+The section has two readers. A PR reviewer reads from the top and stops once satisfied, so it opens with the verdict and says everything in plain words. The next `/vdrn:verify` pass reads what is left open, so every open item keeps its reason and every unrun matrix cell stays. The marker line names the tip the section verified, so `/git pr` can tell a stale section by comparing it with HEAD.
 
 ```markdown
 ## Verification
