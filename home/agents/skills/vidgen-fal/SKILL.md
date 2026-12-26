@@ -28,10 +28,10 @@ Both tiers share the same request schema (`prompt`, `duration`, `aspect_ratio`, 
 ## Invocation
 
 ```bash
-doppler run -p claude-code -c std --no-fallback -- bun ~/.claude/skills/vidgen-fal/scripts/vidgen-fal.ts --prompt "<text>"
+doppler run -p claude-code -c std --no-fallback -- bun <skill-dir>/scripts/vidgen-fal.ts --prompt "<text>"
 ```
 
-Pass the file path directly — `bun run` is not used because it would interpret the path as a package.json script name.
+Replace `<skill-dir>` with this skill's base directory at invocation time. Pass the file path directly — `bun run` is not used because it would interpret the path as a package.json script name.
 
 ## Flag reference
 
@@ -75,7 +75,7 @@ crf_flag          = do("--webm-crf <n> to override the default quality (e.g. --w
 
 // Invoke  (pipeline: fal call → MP4 kept; if --webm: ffmpeg scale + VP9 → WebM also kept)
 Bash(doppler run -p claude-code -c std --no-fallback -- \
-  bun ~/.claude/skills/vidgen-fal/scripts/vidgen-fal.ts \
+  bun <skill-dir>/scripts/vidgen-fal.ts \
   --prompt "<prompt>" \
   [duration_flag] [aspect_flag] [cfg_flag] [negative_flag] [pro_flag] \
   [out_flag] [webm_flag] [scale_flag] [crf_flag])

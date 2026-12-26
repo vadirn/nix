@@ -1,0 +1,8 @@
+{
+  "name": "mac",
+  "description": "Skills that need Vadim Kotov's Macs or accounts",
+  "author": {
+    "name": "Vadim Kotov"
+  },
+  "skills": ["./"]
+}

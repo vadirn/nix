@@ -53,9 +53,11 @@ do("report created files")
 
 ## Reference
 
+`<skill-dir>` is this skill's base directory.
+
 ### Root config
 
-`$HOME/.config/vault/config.json`. Schema: `~/.claude/skills/vault/schemas/root.config.schema.json`.
+`$HOME/.config/vault/config.json`. Schema: `<skill-dir>/../vault/schemas/root.config.schema.json`.
 
 ```json
 {
@@ -68,7 +70,7 @@ do("report created files")
 
 ### Per-repo config
 
-`<repo>/.vault.config.json`. Schema: `~/.claude/skills/vault/schemas/project.config.schema.json`.
+`<repo>/.vault.config.json`. Schema: `<skill-dir>/../vault/schemas/project.config.schema.json`.
 
 ```json
 {
