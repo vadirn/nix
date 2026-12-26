@@ -223,7 +223,8 @@
         "~/nix",
         "~/Pictures/imagen",
         "~/Pictures/vidgen",
-        "$TMPDIR"
+        "$TMPDIR",
+        "/Volumes/phobos/caches/verify"
       ],
       "denyRead": ["~/.ssh"],
       "allowRead": ["~/.ssh/*.pub", "~/.ssh/known_hosts", "~/.ssh/allowed_signers"]
