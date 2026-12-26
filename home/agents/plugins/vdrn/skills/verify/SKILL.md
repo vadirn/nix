@@ -42,6 +42,7 @@ Each step names the force it serves.
 - **Bound every run, and kill its whole process group** (§Bounded run). A removed condition can make a test loop forever.
 - **The right red.** A before-run must fail on an assertion about the claim (§The right red).
 - **Never edit a PR body unasked.** Route the section through `/git pr`, or ask before `gh pr edit`.
+- **Preserve the assignment.** A request to verify authorizes inspection and a report. Only the assigned author with repair permission may change the source. A draft shares one repair round with the delivery host. Resuming or calling this skill again cannot reset it.
 
 ## Workflow
 
@@ -145,9 +146,12 @@ for each finding:
         label it verified or hypothesis")
 
 // 7. Stop (Force 5)
+work = do("collect the verified defects this change introduced or whose failures break its paths")
+if this is an assigned draft and the author may repair and work is nonempty:
+    do("request one reservation for the in-scope causes through §Prove one repair in the deliver skill")
 for each finding from steps 2 to 6:
-    if it is verified and (the change introduced it or it breaks the change's own paths):
-        do("fix it")
+    if the assigned author may repair it and it belongs to work and (local or admitted in this draft round):
+        do("fix it within this single round")
     else:
         do("list it under Left open, with a reason")
 
@@ -156,12 +160,17 @@ for each result a deterministic check can hold — see §Checks:
     rung = do("the highest rung that can hold it: the code's form, a type,
         a lint or source-scan rule, a test")
     if its finding is fixed in this change:
-        do("add the check; prove it red with the finding's removal or input, green at the fix")
+        do("run the same check from the repaired tip on the defective revision and on the fix.
+            Require the intended assertion to fail before and pass after. Run a valid neighbor on the fix.
+            Link all three receipts to the cause. Keep the minimal input or seed.")
     else:
         do("name the check as proposed on the Left open item it would close: what it asserts")
 
 for each fix:
     do("rerun steps 2 and 3 for its claim only; defer its differential or matrix work, with a reason")
+if this is a reserved draft repair:
+    do("finish that round through the host. Refresh the affected guide and verification sections.
+        Name the reviewed revision separately from the repaired revision. Keep unproved results under Left open.")
 // uncovered behavior from step 6 stays under Left open; it becomes no new claim
 // there is no second review
 done = every claim has a verdict and every review finding is triaged

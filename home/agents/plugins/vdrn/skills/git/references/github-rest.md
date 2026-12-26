@@ -21,6 +21,8 @@ In the shell running the call, set `branch` to the branch being looked up or ope
 | `gh pr create --draft`                    | `gh api repos/<repo>/pulls -f title="<title>" -f head="$branch" -f base="$base" -F body=@"<artifact_dir>/pr.md" -F draft=true -q .html_url` |
 | `gh pr edit <n>`                          | `gh api -X PATCH repos/<repo>/pulls/<n> -f title="<title>" -F body=@"<artifact_dir>/pr.md" -q .html_url` |
 
+- **Snapshots.** Save `gh api repos/<repo>/pulls/<n>` as `before.json`. The composer reads that answer as it stands, and its `check` makes the same switch to REST by itself.
+- **Readback of an assigned draft.** The host matches `gh pr view` field names. Build them with `gh api repos/<repo>/pulls/<n> -q '{url: .html_url, number, state: (.state | ascii_upcase), isDraft: .draft, baseRefName: .base.ref, baseRefOid: .base.sha, headRefName: .head.ref, headRefOid: .head.sha, title, body}'`.
 - **Fields that differ.** `state` is `closed` for a merged PR, so read `.merged`. Older CI systems report through `repos/<repo>/commits/<head sha>/status` instead of check runs.
 - **No REST form:** marking a draft ready, and `gh stack link`. Leave each to the user and say so. A stacked PR still gets its base from `base=`.
 - **The message hook still applies.** Where it is installed, it reads the create and edit calls too, so pass the title as literal text and the body with it. A cloud session has no hook: check the title and the body against `pr.md` yourself before the call.

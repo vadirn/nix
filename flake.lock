@@ -41,11 +41,11 @@
     "homebrew-anomalyco-tap": {
       "flake": false,
       "locked": {
-        "lastModified": 1790809202,
-        "narHash": "sha256-R58re36tqxRYVCD0r4Ca3Q/AjQaCRqWapdpFMQqumes=",
+        "lastModified": 1798243191,
+        "narHash": "sha256-a6Buit8pacAV0jc3Yn9jDkAiBbEPSC2xhNbvD/SnmVc=",
         "owner": "anomalyco",
         "repo": "homebrew-tap",
-        "rev": "054670b6b6a773bb0d2a5a3955d37f8c3c1a277d",
+        "rev": "45ab752352ac56e19af1e3d53bb225797044bfca",
         "type": "github"
       },
       "original": {

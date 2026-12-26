@@ -40,4 +40,4 @@ Each part of the path rules out one collision:
 
 The worktree part is a hash because a worktree path can contain `.git` or `.claude`. The `Write` tool asks for permission before it writes under either. The same guard rules out a file inside the git dir.
 
-`commit.md` and `pr.md` compute this path in their gather steps, and they must agree.
+`commit.md` computes this path. `pr.md` uses a fresh private directory per attempt so a later retry cannot overwrite a failed proposal.

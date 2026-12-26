@@ -1,7 +1,5 @@
 {
   "skillListingBudgetFraction": 0.015,
-  "model": "claude-opus-5-5",
-  "effortLevel": "high",
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
@@ -67,6 +65,7 @@
     "deny": [],
     "defaultMode": "auto"
   },
+  "model": "claude-opus-5-5",
   "enableAllProjectMcpServers": true,
   "hooks": {
     "Notification": [
@@ -170,7 +169,14 @@
     "rust-analyzer-lsp@claude-plugins-official": true,
     "vdrn@synced": false
   },
-  "extraKnownMarketplaces": {},
+  "extraKnownMarketplaces": {
+    "vadirn": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/vadirn/nix.git"
+      }
+    }
+  },
   "outputStyle": "Simplified",
   "sandbox": {
     "enabled": true,
@@ -249,11 +255,12 @@
   },
   "syntaxHighlightingDisabled": false,
   "alwaysThinkingEnabled": true,
+  "effortLevel": "high",
+  "advisorModel": "fable",
   "plansDirectory": "./.claude-plans",
   "autoDreamEnabled": true,
   "skipWorkflowUsageWarning": true,
   "theme": "auto",
   "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true,
-  "advisorModel": "fable"
+  "skipAutoPermissionPrompt": true
 }
