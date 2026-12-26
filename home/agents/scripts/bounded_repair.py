@@ -101,6 +101,10 @@ def begin(
             owner(db, ref, actor, current, "pending", back) == grant,
             "authority changed",
         )
+        db.execute(
+            "INSERT INTO review_display VALUES(?,?) ON CONFLICT(ref) DO UPDATE SET result=excluded.result",
+            (ref, json.dumps(result)),
+        )
         if repair is True and result["stage"] == "eligible" and result["selected"]:
             db.execute(
                 "INSERT INTO repair_round(ref,request) VALUES(?,?)",

@@ -12,3 +12,13 @@ The host can resume three short SDLC calls through the Rust client. Each invocat
 The Rust client needs the keyed admission route. An older daemon refuses that route. Never fall back to unkeyed submission. This module installs no scheduler, gives no permission to publish and changes no global hooks.
 
 Run `python3 -B -m unittest discover -s scripts/assignment-replay -p test_stage_recovery.py` from the Nix root for the isolated host tests.
+
+## Send a draft to Bloody PRs on this Mac
+
+Use `Host.desktop()` for both clients from the first claim through recovery. It uses one private `~/Library/Application Support/Bloody PRs/delivery.sqlite`. Reopening the same path rebuilds the read-only view after an interrupted write. A host using a different database keeps its own claims. Switching paths mid-assignment creates a different store.
+
+After a committed change the host takes the writer lock again and reads current claims. It replaces `delivery.json` atomically with form 1 and a list of bound drafts, newest assignment first. Unbound and local work stay out. The file carries work and assignment IDs, the GitHub destination and revision, the published body, coverage, review and proposed actions. It contains no checkout grant, chat destination or executable commands. Publishing this view gives the reader no authority to change a PR.
+
+The Mac app polls this file while open. The latest assignment for a PR owns the verdict. Its repair and original receipts stay separate. Older assignments remain readable as history. A warning about a failed display update means the file can be stale until the host reopens or commits another change. Reconcile the local view from the host database. Never repeat the external action to refresh a display.
+
+Run `python3 -B -m unittest discover -s scripts/assignment-replay -p test_desktop.py` to exercise restart, cancellation, report-only collection and late results in temporary directories.

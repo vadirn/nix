@@ -7,7 +7,10 @@ Never treat admission as proof that an external effect completed.
 
 import hashlib
 import json
+import os
 import sqlite3
+import tempfile
+import warnings
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -113,18 +116,212 @@ def checkout_id(path):
     return f"{stat.st_dev}:{stat.st_ino}"
 
 
+def review_issues(record):
+    sources = {
+        "guide": "Guide",
+        "codex": "Codex",
+        "verification": "Failed check",
+        "ReportFindings": "Review",
+    }
+
+    def source(key):
+        producer = key.split("/")[0]
+        return sources.get(producer, producer)
+
+    observations = {o["id"]: o for o in record.get("observations", [])}
+    linked = set()
+    plans = {p["cause"]: p for p in record.get("plans", [])}
+    groups = {g["cause"]: g for g in record.get("causes", [])}
+    issues = []
+    for name in dict.fromkeys([*groups, *plans]):
+        group = groups.get(name, {})
+        plan = plans.get(name, {})
+        ids = group.get("observations", [])
+        proof = [
+            source(k) + " · " + observations[k]["text"]
+            for k in ids
+            if k in observations
+        ]
+        linked.update(ids)
+        check = plan.get("check") or {}
+        proposal = " · ".join(
+            check[k]
+            for k in ("kind", "path", "assertion", "example", "neighbor")
+            if check.get(k)
+        )
+        issues.append(
+            {
+                "topic": name,
+                "proof": proof,
+                "check": proposal,
+                "decision": {
+                    "fix": "Accept this fix?",
+                    "defer": "Defer this check?",
+                    "decide": "Extend the scope?",
+                }.get(plan.get("action"), "Does this need a fix?")
+                + " "
+                + plan.get("reason", ""),
+                "kind": group.get("evidence", "proposal").capitalize(),
+            }
+        )
+    for k, item in observations.items():
+        if k not in linked and item["kind"] != "question":
+            issues.append(
+                {
+                    "topic": item["text"],
+                    "proof": [source(k) + " · " + k],
+                    "check": "",
+                    "kind": item["kind"].capitalize(),
+                    "decision": "Confirm or dismiss this finding against the evidence.",
+                }
+            )
+    return issues
+
+
+def draft_rows(db):
+    stopped = {}
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='delivery_stage'"
+    ).fetchone():
+        for ref, reason in db.execute(
+            "SELECT ref,stopped FROM delivery_stage WHERE stopped IS NOT NULL"
+        ):
+            stopped.setdefault(ref, []).append(reason)
+    for row in db.execute("""SELECT c.*,p.packet,r.result AS review,d.result AS proposal,f.result AS repair
+            FROM claim c JOIN preparation p USING(ref)
+            LEFT JOIN independent_review r USING(ref) LEFT JOIN review_display d USING(ref)
+            LEFT JOIN repair_round f USING(ref) ORDER BY c.rowid DESC"""):
+        ref = row["ref"]
+        grant = json.loads(row["authority"])
+        snap = json.loads(row["binding"])
+        if grant["scope"] != "draft" or not snap["pr"]:
+            continue
+        packet = json.loads(row["packet"])
+        rev, scope, policy = (packet[k] for k in ("revision", "scope", "policy"))
+        gaps = [*packet.get("gaps", []), *stopped.get(ref, [])]
+        if (
+            scope["assignment"] != ref
+            or scope["repository"] != snap["repository"]
+            or scope["branch"] != snap["branch"]
+            or (rev["base"], rev["head"], rev["baseBranch"])
+            != (snap["base"], snap["head"], grant["plan"]["base_branch"])
+            or policy["version"] != grant["policy"]
+            or policy["build"] != grant["plan"]["build"]
+            or packet["status"] != "prepared"
+        ):
+            gaps.append("Reconcile the preparation with the assignment.")
+        binding = {
+            "version": 1,
+            "scope": scope,
+            "revision": rev,
+            "policy": policy,
+            "preparation": packet["run"],
+            "pr": snap["pr"],
+            "round": row["reviewer"],
+            "coverage": "full",
+        }
+        review, proposal, repair = (
+            json.loads(row[k] or "{}") for k in ("review", "proposal", "repair")
+        )
+        if any(r and r.get("binding") != binding for r in (review, proposal, repair)):
+            gaps.append("Mismatched review receipt")
+            review, proposal, repair = {"reviewer": "gap"}, {}, {}
+
+        def coverage(data):
+            return [
+                {
+                    "condition": e["condition"],
+                    "verdict": e["verdict"],
+                    "summary": e["summary"],
+                }
+                for e in data.get("evidence", [])
+            ]
+
+        original = {
+            "key": f"{snap['repository']}#{snap['pr']}",
+            "assignment": ref,
+            "work": grant["work"] or "",
+            "parent": rev["baseBranch"],
+            "base": rev["base"],
+            "head": rev["head"],
+            "branch": snap["branch"],
+            "body": packet["body"],
+            "phase": row["phase"],
+            "run": packet["run"],
+            "review": review.get("run", 0),
+            "reviewer": review.get("reviewer", "waiting"),
+            "triage": review.get("triage", "incomplete"),
+            "claims": coverage(packet),
+            "issues": review_issues(proposal or review),
+            "gaps": gaps + review.get("gaps", []) + proposal.get("remaining", []),
+        }
+        if repair:
+            yield original | {
+                "head": repair["head"],
+                "body": repair["body"],
+                "claims": coverage(repair),
+                "reviewer": "unreviewed",
+                "issues": review_issues(repair),
+                "gaps": [
+                    *gaps,
+                    *repair["remaining"],
+                    "Review covered " + rev["head"][:7] + ". Inspect the repair.",
+                ],
+            }
+        yield original
+
+
+def update_desktop(db, path):
+    drafts = list(draft_rows(db))
+    if not drafts and not path.exists():
+        return
+    data = json.dumps({"form": 1, "drafts": drafts}, ensure_ascii=False).encode()
+    if path.exists() and path.read_bytes() == data:
+        return
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        try:
+            temp.write(data)
+            temp.flush()
+            os.fsync(temp.fileno())
+            os.replace(temp.name, path)
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
+
+
 @contextmanager
-def write(path):
-    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+def write(path, *, refresh=False):
+    with closing(sqlite3.connect(path, timeout=5)) as db:
         db.row_factory = sqlite3.Row
-        db.execute("BEGIN IMMEDIATE")
-        yield db
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+        if (refresh or db.total_changes) and Path(path).parts[
+            -len(DESKTOP_DB.parts) :
+        ] == DESKTOP_DB.parts:
+            try:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    update_desktop(db, Path(path).with_suffix(".json"))
+            except (OSError, sqlite3.Error, KeyError, TypeError, ValueError) as error:
+                warnings.warn(f"Delivery saved. Could not refresh Bloody PRs: {error}")
+
+
+DESKTOP_DB = Path("Library/Application Support/Bloody PRs/delivery.sqlite")
 
 
 class Host:
+    @classmethod
+    def desktop(cls, home=None):
+        path = (Path.home() if home is None else Path(home)) / DESKTOP_DB
+        folder = path.parent
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if folder.stat().st_mode & 0o077:
+            raise PermissionError("Private Bloody PRs folder required")
+        return cls(path)
+
     def __init__(self, path):
         self.path = path
-        with write(path) as db:
+        with write(path, refresh=True) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS claim(
             ref TEXT PRIMARY KEY, checkout TEXT NOT NULL, authority TEXT NOT NULL, binding TEXT NOT NULL,
             phase TEXT NOT NULL, reviewer TEXT)""")
@@ -139,6 +336,8 @@ class Host:
             db.execute("""CREATE TABLE IF NOT EXISTS preparation(
                 ref TEXT PRIMARY KEY, packet TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS independent_review(
+                ref TEXT PRIMARY KEY, result TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS review_display(
                 ref TEXT PRIMARY KEY, result TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS repair_round(
                 ref TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT)""")
