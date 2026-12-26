@@ -12,6 +12,7 @@ from draft_preparation import require
 from independent_review import review_receipt
 
 MAX_SUBMISSIONS = 3
+NO_REPLY = "no reply, check the saved submission before another attempt"
 
 
 def client(*args, body=None):
@@ -83,9 +84,7 @@ def unfinished(host):
             for r in db.execute(
                 """SELECT key FROM delivery_stage JOIN claim USING(ref)
             WHERE successor IS NULL AND stopped IS NULL
-            AND phase NOT IN ('cancelled','checks-only')
-            AND (run IS NOT NULL OR attempts < ?)""",
-                (MAX_SUBMISSIONS,),
+            AND phase NOT IN ('cancelled','checks-only')"""
             )
         ]
 
@@ -143,10 +142,14 @@ def receipt(host, row, actor, current, invoke):
                 """UPDATE delivery_stage SET attempts=attempts+1
                 WHERE key=? AND run IS NULL AND successor IS NULL AND stopped IS NULL AND attempts<?""",
                 (key, MAX_SUBMISSIONS),
-            )
-            require(
-                reserved.rowcount, "check the saved submission before another attempt"
-            )
+            ).rowcount
+            if not reserved:
+                db.execute(
+                    """UPDATE delivery_stage SET stopped=?
+                    WHERE key=? AND run IS NULL AND successor IS NULL AND stopped IS NULL""",
+                    (NO_REPLY, key),
+                )
+        require(reserved, NO_REPLY)
         try:
             response = invoke(
                 "run",
@@ -169,8 +172,9 @@ def receipt(host, row, actor, current, invoke):
         )
         with write(host.path) as db:
             changed = db.execute(
-                "UPDATE delivery_stage SET run=? WHERE key=? AND (run IS NULL OR run=?)",
-                (run, key, run),
+                """UPDATE delivery_stage SET run=?, stopped=NULLIF(stopped,?)
+                WHERE key=? AND (run IS NULL OR run=?)""",
+                (run, NO_REPLY, key, run),
             )
             require(changed.rowcount, "conflicting run receipt")
         return None

@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "home/agents/scripts"))
 import stage_recovery as stages
 import test_preparation as prep
-from delivery_guard import Host
+from delivery_guard import Host, write
 
 
 class Recovery(unittest.TestCase):
@@ -98,6 +98,12 @@ class Recovery(unittest.TestCase):
             self.c.current,
             **(options | args),
         )
+
+    def stopped(self):
+        with write(self.c.host.path) as db:
+            return db.execute(
+                "SELECT stopped FROM delivery_stage WHERE key=?", (self.key,)
+            ).fetchone()[0]
 
     def prepared(self):
         self.assertEqual(self.wake(), self.key)
@@ -229,9 +235,51 @@ class Recovery(unittest.TestCase):
         for _ in range(stages.MAX_SUBMISSIONS):
             with self.assertRaises(TimeoutError):
                 self.wake(invoke=drop)
-        with self.assertRaisesRegex(ValueError, "saved submission"):
-            self.wake(invoke=drop)
+        self.assertEqual(stages.unfinished(self.c.host), [self.key])
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "saved submission"):
+                self.wake(invoke=drop)
         self.assertEqual(submissions, [self.key] * 3)
+        self.assertIn("saved submission", self.stopped())
+        self.assertEqual(stages.unfinished(self.c.host), [])
+
+    def test_last_reply_can_arrive_after_another_wake_gave_up(self):
+        def drop(*args, body):
+            raise TimeoutError()
+
+        for _ in range(stages.MAX_SUBMISSIONS - 1):
+            with self.assertRaises(TimeoutError):
+                self.wake(invoke=drop)
+
+        def slow(*args, body):
+            with self.assertRaisesRegex(ValueError, "saved submission"):
+                self.wake(invoke=drop)
+            return self.invoke(*args, body=body)
+
+        self.assertEqual(self.wake(invoke=slow), self.key)
+        self.assertIsNone(self.stopped())
+        self.assertEqual(self.wake(), self.key)
+        self.assertEqual(self.c.host.preparation(self.ref)["status"], "prepared")
+
+    def test_overlapping_wake_leaves_a_recorded_run_alone(self):
+        with write(self.c.host.path) as db:
+            before = db.execute(
+                "SELECT * FROM delivery_stage WHERE key=?", (self.key,)
+            ).fetchone()
+        self.wake()
+        with self.assertRaisesRegex(ValueError, "saved submission"):
+            stages.receipt(self.c.host, before, "author", self.c.current, self.invoke)
+        self.assertIsNone(self.stopped())
+        self.assertEqual(self.wake(), self.key)
+
+    def test_late_reply_keeps_another_stop(self):
+        def slow(*args, body):
+            with self.assertRaisesRegex(ValueError, "owner said no"):
+                stages.stop(self.c.host, self.key, "owner said no")
+            return self.invoke(*args, body=body)
+
+        self.assertEqual(self.wake(invoke=slow), self.key)
+        self.assertEqual(self.stopped(), "owner said no")
 
     def test_review_that_breaks_is_saved_as_failed(self):
         for error in (
