@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 FIELDS = "url,state,title,headRefOid,body"
@@ -18,14 +19,70 @@ VERIFICATION = re.compile(
     re.MULTILINE,
 )
 END = "<!-- /verify -->"
+MARK = re.compile(r"<!-- /?(?:guide|verify)\b")
+# A comment at the start of a line, or a fence that may open inside a list or a quote.
+OPENING = re.compile(
+    r"^(?: {0,3}(<!--)|(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*(`{3,}(?=[^`\r\n]*\r?$)|~{3,}))",
+    re.MULTILINE,
+)
+OWN = re.compile(r"<!-- (?:guide: [0-9a-f]+|verify: tip [0-9a-f]+|/guide|/verify) -->")
+NO_GRAPHQL = "GitHub GraphQL is not available"
+LIMIT = 65536
 
 
 def read(path):
     return Path(path).read_bytes().decode("utf-8")
 
 
+def fences(body):
+    """Spans of fenced code. An unclosed fence runs to the end, as GitHub renders it."""
+    spans = []
+    at = 0
+    while opening := OPENING.search(body, at):
+        if opening[1]:
+            end = body.find("-->", opening.end())
+            at = end if end >= 0 else opening.end()
+            continue
+        mark = opening[2]
+        closing = re.compile(
+            rf"^[ \t>]*{mark[0]}{{{len(mark)},}}[ \t]*\r?$", re.MULTILINE
+        ).search(body, opening.end())
+        at = closing.end() if closing else len(body)
+        spans.append((opening.start(), at))
+    return spans
+
+
+def canonical(pr):
+    """Give a REST answer the field names and state that gh pr view uses."""
+    if "html_url" not in pr:
+        return pr
+    return {
+        "url": pr["html_url"],
+        "state": pr["state"].upper(),
+        "title": pr["title"],
+        "headRefOid": pr["head"]["sha"],
+        "body": pr["body"] or "",
+    }
+
+
+def fetch(url):
+    view = subprocess.run(
+        ["gh", "pr", "view", url, "--json", FIELDS],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if not view.returncode:
+        return json.loads(view.stdout)
+    target = re.fullmatch(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)", url)
+    if NO_GRAPHQL not in view.stderr or not target:
+        raise ValueError(view.stderr.strip() or "Could not read the PR.")
+    path = f"repos/{target[1]}/pulls/{target[2]}"
+    return canonical(json.loads(subprocess.check_output(["gh", "api", path])))
+
+
 def snapshot(path):
-    pr = json.loads(read(path))
+    pr = canonical(json.loads(read(path)))
     if pr["state"] != "OPEN" or not all(
         isinstance(pr[k], str) for k in FIELDS.split(",")
     ):
@@ -37,36 +94,43 @@ def check(path, url):
     before = snapshot(path)
     if url != before["url"] or not url.startswith("https://"):
         raise ValueError("The PR URL differs from the snapshot.")
-    fresh = subprocess.check_output(["gh", "pr", "view", url, "--json", FIELDS])
-    if json.loads(fresh) != before:
+    if fetch(url) != before:
         raise ValueError(
             "The PR changed. Keep the proposal and reconcile a new snapshot."
         )
 
 
 def sections(body):
+    fenced = fences(body)
+
+    def inside(match):
+        return any(start <= match.start() < stop for start, stop in fenced)
+
+    def headings(name):
+        found = re.finditer(rf"^## {name}[ \t]*\r?$", body, re.MULTILINE)
+        return sum(not inside(heading) for heading in found)
+
+    if any(inside(mark) for mark in MARK.finditer(body)):
+        raise ValueError("A section mark sits inside a code fence.")
     guide = GUIDE.search(body)
     verification = VERIFICATION.search(body)
     if any(
         body.count(mark) != int(bool(guide)) for mark in ("<!-- guide:", "<!-- /guide")
     ):
         raise ValueError("Ambiguous guide marks.")
-    if guide and len(re.findall(r"^## Guide[ \t]*\r?$", body, re.MULTILINE)) != 1:
+    if guide and headings("Guide") != 1:
         raise ValueError("Ambiguous Guide heading.")
     if body.count("<!-- verify:") != int(bool(verification)):
         raise ValueError("Ambiguous verification marks.")
-    if (
-        verification
-        and len(re.findall(r"^## Verification[ \t]*\r?$", body, re.MULTILINE)) != 1
-    ):
+    if verification and headings("Verification") != 1:
         raise ValueError("Ambiguous Verification heading.")
     result = {"guide": guide.span() if guide else None, "verification": None}
     end = -1
     if verification:
-        stop = re.search(
-            r"^(?:#{1,2} |<!-- guide:)", body[verification.end() :], re.MULTILINE
+        stops = re.compile(r"^(?:#{1,2} |<!-- guide:)", re.MULTILINE).finditer(
+            body, verification.end()
         )
-        limit = verification.end() + stop.start() if stop else len(body)
+        limit = next((s.start() for s in stops if not inside(s)), len(body))
         end = body.find(END, verification.end(), limit)
         if end >= 0:
             limit = end + len(END)
@@ -123,6 +187,15 @@ def put(body, kind, text, previous=None):
             stop = start + len(old)
             if stop < len(body) and body[stop] not in "\r\n":
                 raise ValueError("Previous verification ends mid-line.")
+        kept = Counter(text.splitlines())
+        lost = []
+        for line in body[start:stop].splitlines():
+            if kept[line]:
+                kept[line] -= 1
+            elif line.strip() and not OWN.fullmatch(line):
+                lost.append(line)
+        if lost:
+            print(f"Removed from {kind}:", *lost, sep="\n", file=sys.stderr)
         edited = body[:start] + text + body[stop:]
     else:
         if previous is not None:
@@ -173,11 +246,10 @@ def main():
             read(args.previous_verification) if args.previous_verification else None
         )
         body = put(body, "verification", read(args.verification), previous)
-    data = body.encode()
-    if len(data) > 65536:
-        raise ValueError("The proposed body exceeds 65536 bytes.")
+    if len(body) > LIMIT:
+        raise ValueError(f"The proposed body exceeds {LIMIT} characters.")
     with open(args.out, "xb") as out:
-        out.write(data)
+        out.write(body.encode())
 
 
 if __name__ == "__main__":
