@@ -85,6 +85,7 @@
       "openlogi"
       "vorssaint"
       "basecamp/tap/basecamp-cli"
+      "anomalyco/tap/hex"
     ];
     onActivation = {
       cleanup = "zap";
@@ -104,7 +105,7 @@
       "/Applications/Claude Duet.app"
       "/Applications/ChatGPT.app"
       "/Users/vadim/.codex/skydive/Skydive.app"
-      "/Applications/MacWhisper.app"
+      "/Applications/Hex.app"
       "/Applications/OrbStack.app"
       "/Applications/Obsidian.app"
       "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"
