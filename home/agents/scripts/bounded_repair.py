@@ -4,8 +4,14 @@ import json
 import subprocess
 from dataclasses import replace
 
-from delivery_guard import Host, check_id, checkout_id, encode, write
-from draft_preparation import compose, require, revision, run_sdlc
+from delivery_guard import Host, checkout_id, encode, write
+from draft_preparation import (
+    attach_body,
+    require,
+    revision,
+    run_sdlc,
+    with_receipts,
+)
 
 
 def owner(db, ref, actor, original, phase, back):
@@ -113,12 +119,11 @@ def finish(
     readback,
     *,
     host_allowed,
-    checks,
     draft,
     proofs,
     remaining=(),
 ):
-    """Collect host-issued receipts for a local successor while the PR still points at the reviewed tip."""
+    """Collect the host's recorded rechecks for a local successor while the PR still points at the reviewed tip."""
     require(host_allowed is True, "host refused")
     back = readback()
     with write(host.path) as db:
@@ -162,15 +167,12 @@ def finish(
         changed <= set(before["paths"]) | set(paths.values()),
         "new repair scope requires a decision",
     )
+    checks = host.rechecks(ref, current.head)
     require(
-        sorted(c["name"] for c in checks) == sorted(grant["checks"]),
-        "changed check plan",
+        [c["name"] for c in checks if c["state"] != "running"]
+        == sorted(grant["checks"]),
+        "unfinished recheck",
     )
-    for check in checks:
-        require(
-            check["id"] == check_id(ref, current, grant["policy"], check["name"]),
-            "stale recheck",
-        )
     evidence = []
     for proof in proofs:
         path = paths.get(proof["cause"])
@@ -184,7 +186,7 @@ def finish(
         mode="finish",
         after={
             "revision": after,
-            "checks": checks,
+            "checks": with_receipts(checks),
             "draft": draft,
             "proofs": evidence,
             "remaining": list(remaining),
@@ -205,7 +207,8 @@ def finish(
         and result["reviewedHead"] == original.head,
         "wrong repair result",
     )
-    result["body"] = compose(result["draft"])
+    if not attach_body(result, "remaining"):
+        result["verified"] = False
     require(revision(current, before["baseBranch"]) == after, "repair tip moved")
     back = readback()
     with write(host.path) as db:

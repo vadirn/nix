@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -72,10 +73,23 @@ class BoundedRepair(unittest.TestCase):
         self.next = replace(self.prior, head=head)
         self.key = check_id("demo", self.next, self.case.grant.policy, "input")
 
+    def attempt(self, operation, current=None, actor="author", **kwargs):
+        return self.case.host.attempt(
+            "demo", actor, current or self.next, operation, host_allowed=True, **kwargs
+        )
+
+    def settle(self, passed=True, receipt="recheck-1"):
+        return self.case.host.finish_check(
+            "demo", "author", self.next, self.key, passed=passed, receipt=receipt
+        )
+
+    def recheck(self, **kwargs):
+        self.assertEqual(self.attempt("test-repair", check=self.key), "admit")
+        self.assertEqual(self.settle(**kwargs), "recorded")
+
     def finish(self, **kwargs):
         options = {
             "host_allowed": True,
-            "checks": [{"name": "input", "id": self.key}],
             "draft": {},
             "proofs": [{"cause": "name", "runs": []}],
             "remaining": ["Still open"],
@@ -129,6 +143,7 @@ class BoundedRepair(unittest.TestCase):
     def test_only_author_can_finish_and_no_second_review(self):
         self.begin()
         self.change()
+        self.recheck()
         with self.assertRaisesRegex(ValueError, "assigned author"):
             self.finish(actor="other")
         with self.assertRaisesRegex(ValueError, "refused"):
@@ -162,8 +177,12 @@ class BoundedRepair(unittest.TestCase):
     def test_stale_receipt_or_moved_pr_rejected(self):
         self.begin()
         self.change()
-        with self.assertRaisesRegex(ValueError, "stale recheck"):
-            self.finish(checks=[{"name": "input", "id": self.case.key}])
+        with self.assertRaisesRegex(ValueError, "unfinished recheck"):
+            self.finish()
+        self.assertEqual(self.attempt("test-repair", check=self.key), "admit")
+        with self.assertRaisesRegex(ValueError, "unfinished recheck"):
+            self.finish()
+        self.assertEqual(self.settle(), "recorded")
         self.review.back["headRefOid"] = self.next.head
         with self.assertRaisesRegex(ValueError, "readback"):
             self.finish()
@@ -171,6 +190,7 @@ class BoundedRepair(unittest.TestCase):
     def test_withdrawal_while_collecting_drops_late_result(self):
         self.begin()
         self.change()
+        self.recheck()
 
         def withdraw(*args):
             self.case.host.cancel("demo")
@@ -181,9 +201,79 @@ class BoundedRepair(unittest.TestCase):
             self.finish()
         self.assertIsNone(self.case.host.repair_result("demo"))
 
+    def test_guard_admits_the_repair_it_reserved(self):
+        self.assertEqual(self.attempt("edit", self.prior), "outside grant")
+        self.begin()
+        self.assertEqual(self.attempt("edit", self.prior), "admit")
+        self.assertEqual(self.attempt("report", self.prior), "admit")
+        self.change()
+        self.assertEqual(self.attempt("edit"), "admit")
+        self.assertEqual(self.attempt("edit", actor="other"), "conflict")
+        self.assertEqual(
+            self.attempt("edit", replace(self.next, branch="other")), "stale binding"
+        )
+        for operation in ("prepare", "open-draft", "request-review"):
+            self.assertEqual(self.attempt(operation), "outside grant")
+        self.assertEqual(self.attempt("report"), "checks incomplete")
+        old = self.case.key
+        self.assertEqual(self.attempt("test-repair", check=old), "unknown check")
+        self.assertEqual(
+            self.attempt("test-repair", self.prior, check=old), "unknown check"
+        )
+        self.assertEqual(self.settle(), "unknown check")
+        self.assertEqual(self.attempt("test-repair", check=self.key), "admit")
+        self.assertEqual(self.attempt("test-repair", check=self.key), "already running")
+        self.assertEqual(self.attempt("report"), "checks incomplete")
+        reused = self.case.host.checks("demo")[0]["receipt"]
+        self.assertEqual(self.settle(receipt=reused), "receipt reused")
+        self.assertEqual(self.settle(), "recorded")
+        self.assertEqual(self.settle(), "already recorded")
+        self.assertEqual(
+            self.attempt("test-repair", check=self.key), "already finished"
+        )
+        self.assertEqual(self.attempt("report"), "admit")
+        self.finish()
+        for current in (self.prior, self.next):
+            self.assertEqual(self.attempt("report", current), "admit")
+            self.assertEqual(self.attempt("edit", current), "outside grant")
+        self.assertEqual(
+            self.attempt("report", replace(self.next, head="f" * 40)), "stale binding"
+        )
+
+    def test_recorded_recheck_reaches_the_workflow(self):
+        self.begin()
+        self.change()
+        receipt = {"id": self.key, "status": "failed"}
+        self.recheck(passed=False, receipt=json.dumps(receipt))
+        self.finish()
+        (check,) = self.package.call_args.args[1]["after"]["checks"]
+        self.assertEqual(
+            check,
+            {"id": self.key, "name": "input", "state": "failed", "receipt": receipt},
+        )
+
+    def test_repair_body_that_cannot_be_composed_keeps_the_result(self):
+        self.begin()
+        self.change()
+        self.recheck()
+
+        def broken(*args):
+            result, run = self.workflow(*args)
+            result["draft"]["description"] = "## Guide\n\nMine."
+            return result | {"verified": True}, run
+
+        self.package.side_effect = broken
+        result = self.finish()
+        self.assertEqual(result["body"], "")
+        self.assertFalse(result["verified"])
+        self.assertIn("Still open", result["remaining"])
+        self.assertIn("Ambiguous Guide heading", result["remaining"][-1])
+        self.assertEqual(self.case.host.repair_result("demo"), result)
+
     def test_uncertain_result_cannot_reset_the_limit(self):
         self.begin()
         self.change()
+        self.recheck()
         self.package.side_effect = TimeoutError
         with self.assertRaises(TimeoutError):
             self.finish()

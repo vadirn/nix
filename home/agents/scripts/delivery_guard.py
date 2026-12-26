@@ -89,6 +89,8 @@ def permitted(phase, role):
         "ready": {"request-review", "report"},
         "pending": {"resume-existing", "report"},
         "checks-only": {"test-repair", "report"},
+        "repairing": {"edit", "test-repair", "report"},
+        "repair-stopped": {"report"},
     }.get(phase, set())
 
 
@@ -97,7 +99,17 @@ def encode(record):
 
 
 def checkout_id(path):
-    stat = Path(path).stat()
+    """A subfolder has the identity of the worktree that holds it."""
+    start = Path(path).resolve(strict=True)
+    root = next(
+        (
+            p
+            for p in (start, *start.parents)
+            if (p / ".git").is_file() or (p / ".git/HEAD").exists()
+        ),
+        start,
+    )
+    stat = root.stat()
     return f"{stat.st_dev}:{stat.st_ino}"
 
 
@@ -130,6 +142,10 @@ class Host:
                 ref TEXT PRIMARY KEY, result TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS repair_round(
                 ref TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS repair_check(
+                id TEXT PRIMARY KEY, ref TEXT NOT NULL, head TEXT NOT NULL, name TEXT NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('running','passed','failed')),
+                receipt TEXT UNIQUE)""")
 
     def repair_result(self, ref):
         """Historical evidence. Reading a result never authorizes a new operation."""
@@ -221,6 +237,18 @@ class Host:
                 )
             ]
 
+    def rechecks(self, ref, head):
+        """Checks started for one repaired tip. The reviewed tip keeps its own."""
+        with closing(sqlite3.connect(self.path)) as db:
+            db.row_factory = sqlite3.Row
+            return [
+                dict(row)
+                for row in db.execute(
+                    "SELECT id,name,state,receipt FROM repair_check WHERE ref=? AND head=? ORDER BY name",
+                    (ref, head),
+                )
+            ]
+
     def finish_check(self, ref, actor, current, key, *, passed, receipt):
         """Only the trusted runner supplies a result for a previously reserved check."""
         if (
@@ -237,12 +265,15 @@ class Host:
                 return "cancelled"
             if json.loads(row["authority"])["principal"] != actor:
                 return "conflict"
-            if row["binding"] != encode(current) or row["checkout"] != checkout_id(
-                current.checkout
-            ):
+            if not self._bound(db, row, current):
                 return "stale binding"
+            table = (
+                "required_check"
+                if row["binding"] == encode(current)
+                else "repair_check"
+            )
             entry = db.execute(
-                "SELECT * FROM required_check WHERE ref=? AND id=?", (ref, key)
+                f"SELECT * FROM {table} WHERE ref=? AND id=?", (ref, key)
             ).fetchone()
             if not entry:
                 return "unknown check"
@@ -256,11 +287,13 @@ class Host:
                     else "conflicting result"
                 )
             if db.execute(
-                "SELECT 1 FROM required_check WHERE receipt=?", (receipt,)
+                """SELECT 1 FROM required_check WHERE receipt=:receipt
+                UNION ALL SELECT 1 FROM repair_check WHERE receipt=:receipt""",
+                {"receipt": receipt},
             ).fetchone():
                 return "receipt reused"
             db.execute(
-                "UPDATE required_check SET state=?, receipt=? WHERE id=?",
+                f"UPDATE {table} SET state=?, receipt=? WHERE id=?",
                 (state, receipt, key),
             )
             return "recorded"
@@ -313,11 +346,10 @@ class Host:
             phase = row["phase"]
             if phase == "cancelled":
                 return "cancelled"
-            if row["binding"] != encode(current) or row["checkout"] != checkout_id(
-                current.checkout
-            ):
+            if not self._bound(db, row, current):
                 return "stale binding"
-            author = json.loads(row["authority"])["principal"]
+            grant = json.loads(row["authority"])
+            author = grant["principal"]
             if actor == author:
                 role = "author"
             elif actor and actor == row["reviewer"]:
@@ -326,7 +358,10 @@ class Host:
                 return "conflict"
             if operation not in permitted(phase, role):
                 return "outside grant"
-            checks = self._check_gate(db, ref, operation, check)
+            if phase == "repairing":
+                checks = self._recheck_gate(db, row, grant, current, operation, check)
+            else:
+                checks = self._check_gate(db, ref, operation, check)
             if checks is not None:
                 return checks
             if operation in ("prepare", "open-draft", "request-review"):
@@ -340,6 +375,8 @@ class Host:
             elif operation == "open-draft":
                 if type(pr_result) is not int or pr_result <= 0:
                     return "missing PR"
+                if self._opened_before(db, row, grant, current, pr_result):
+                    return "draft already assigned"
                 binding = json.loads(row["binding"]) | {"pr": pr_result}
                 phase = "ready" if phase == "prepared" else "opened"
                 db.execute(
@@ -359,6 +396,68 @@ class Host:
                     (reviewer, ref),
                 )
             return "admit"
+
+    @staticmethod
+    def _bound(db, row, current):
+        """A repair moves the tip. Everything else stays with the reviewed binding."""
+        if row["binding"] != encode(current):
+            reviewed = json.loads(row["binding"])
+            if asdict(current) | {"head": reviewed["head"]} != reviewed:
+                return False
+            if row["phase"] == "repair-stopped":
+                saved = db.execute(
+                    "SELECT result FROM repair_round WHERE ref=?", (row["ref"],)
+                ).fetchone()
+                if json.loads(saved[0])["head"] != current.head:
+                    return False
+            elif row["phase"] != "repairing":
+                return False
+        return row["checkout"] == checkout_id(current.checkout)
+
+    @staticmethod
+    def _opened_before(db, row, grant, current, number):
+        """One request opens a PR once, so a new ref cannot renew its review and repair."""
+        for other in db.execute(
+            "SELECT authority,binding FROM claim WHERE ref!=?", (row["ref"],)
+        ):
+            binding = json.loads(other["binding"])
+            if (
+                binding["pr"] == number
+                and binding["repository"].lower() == current.repository.lower()
+                and json.loads(other["authority"])["human_turn"] == grant["human_turn"]
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _recheck_gate(db, row, grant, current, operation, key):
+        """The reviewed checks stay settled. Each repaired tip starts its own set once."""
+        reviewed = row["binding"] == encode(current)
+        if operation == "edit" or (operation == "report" and reviewed):
+            return None
+        names = {
+            check_id(row["ref"], current, grant["policy"], n): n
+            for n in grant["checks"]
+        }
+        states = {
+            r["id"]: r["state"]
+            for r in db.execute(
+                "SELECT id,state FROM repair_check WHERE ref=?", (row["ref"],)
+            )
+        }
+        if operation == "report":
+            if any(states.get(k) not in ("passed", "failed") for k in names):
+                return "checks incomplete"
+            return None
+        if reviewed or key not in names:
+            return "unknown check"
+        if key in states:
+            return "already running" if states[key] == "running" else "already finished"
+        db.execute(
+            "INSERT INTO repair_check(id,ref,head,name,state) VALUES(?,?,?,?,'running')",
+            (key, row["ref"], current.head, names[key]),
+        )
+        return "admit"
 
     @staticmethod
     def _draft_gate(db, ref, current, operation, pr_result, readback):

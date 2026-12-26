@@ -35,7 +35,17 @@ def revision(current, base_branch):
     )
     require(git("branch", "--show-current") == current.branch, "wrong branch")
     require(
-        not git("status", "--porcelain"), "commit or reconcile the working tree first"
+        not git("status", "--porcelain", "--untracked-files=normal"),
+        "commit or reconcile the working tree first",
+    )
+    root = Path(current.checkout)
+    require(
+        not any(
+            entry[0].islower() or (entry[0] == "S" and (root / entry[2:]).exists())
+            for entry in git("ls-files", "-v", "-z", ":/").split("\0")
+            if entry
+        ),
+        "clear the assume-unchanged and skip-worktree flags first",
     )
     git("check-ref-format", "refs/heads/" + base_branch)
     base = git("rev-parse", "--verify", f"refs/remotes/origin/{base_branch}^{{commit}}")
@@ -118,8 +128,38 @@ def compose(draft):
             file.write_bytes(draft[section].encode())
             args.extend(["--" + section, str(file)])
         out = root / "pr.md"
-        subprocess.run([*args, "--out", str(out)], check=True, timeout=10)
+        done = subprocess.run(
+            [*args, "--out", str(out)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        require(not done.returncode, done.stderr.strip())
         return out.read_bytes().decode()
+
+
+def attach_body(packet, gaps):
+    """A body that cannot be composed is one more gap. The evidence stays."""
+    try:
+        packet["body"] = compose(packet["draft"])
+        return True
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        packet["body"] = ""
+        packet[gaps] = [*packet.get(gaps, []), "No description: " + str(exc)]
+        return False
+
+
+def with_receipts(checks):
+    """A receipt that is not a JSON object counts as missing."""
+    parsed = []
+    for check in checks:
+        try:
+            value = json.loads(check["receipt"] or "null")
+        except json.JSONDecodeError:
+            value = None
+        parsed.append(check | {"receipt": value if isinstance(value, dict) else None})
+    return parsed
 
 
 def authority(db, ref, actor, current):
@@ -157,17 +197,9 @@ def prepare(host, ref, actor, current, draft, *, host_allowed):
         grant = authority(db, ref, actor, current)
     plan = grant["plan"]
     settled = host.checks(ref)
-    checks = [dict(row) for row in settled]
     require(
-        sorted(grant["checks"]) == [c["name"] for c in checks], "changed check plan"
+        sorted(grant["checks"]) == [c["name"] for c in settled], "changed check plan"
     )
-    for check in checks:
-        if check["receipt"] is not None:
-            try:
-                value = json.loads(check["receipt"])
-            except json.JSONDecodeError:
-                value = None
-            check["receipt"] = value if isinstance(value, dict) else None
     claims = [
         {"condition": c, "kind": methods[0], "extra": methods[1:]}
         for c, methods in zip(grant["conditions"], plan["methods"], strict=True)
@@ -187,11 +219,12 @@ def prepare(host, ref, actor, current, draft, *, host_allowed):
             "mode": plan["mode"],
             "build": plan["build"],
         },
-        "checks": checks,
+        "checks": with_receipts(settled),
         "draft": draft,
     }
     packet = run_package(request)
-    packet["body"] = compose(packet["draft"])
+    if not attach_body(packet, "gaps"):
+        packet["status"] = "blocked"
     require(
         revision(current, plan["base_branch"]) == request["revision"],
         "revision changed during preparation",
@@ -220,9 +253,17 @@ def for_publication(host, ref, actor, current, directory, *, host_allowed):
         revision(current, packet["revision"]["baseBranch"]) == packet["revision"],
         "revision changed",
     )
-    decision = host.attempt(ref, actor, current, "prepare", host_allowed=host_allowed)
-    require(decision == "admit", decision)
     path = Path(directory) / "pr.md"
-    with path.open("xb") as out:
+    require(not path.exists(), "artifact directory already used")
+    partial = path.with_suffix(".partial")
+    with partial.open("xb") as out:
         out.write(packet["body"].encode())
+    try:
+        decision = host.attempt(
+            ref, actor, current, "prepare", host_allowed=host_allowed
+        )
+        require(decision == "admit", decision)
+        partial.replace(path)
+    finally:
+        partial.unlink(missing_ok=True)
     return packet["draft"]["title"], path

@@ -26,9 +26,10 @@ log = Bash(git log <base>..HEAD --oneline)
 if branch == default_branch: stop, ask user to create a feature branch (branch.md)
 if uncommitted changes in status: follow commit.md
 
-// Push
-if no upstream: Bash(git push -u origin <branch>)
-else if ahead: Bash(git push)
+// Push. A draft assigned through deliver pushes later, once its preparation succeeds
+if not assigned through deliver:
+    if no upstream: Bash(git push -u origin <branch>)
+    else if ahead: Bash(git push)
 
 // Existing PR
 existing = Bash(gh pr view --json url,state,title,headRefOid,body > <artifact_dir>/before.json)
@@ -55,10 +56,12 @@ if template_content has a gif section:
 
 // Assigned draft. Use the host's prepared file once.
 if assigned through deliver:
+    if existing and the host holds a finished repair for it: follow §Publish a repaired draft and stop
     if existing: reconcile its identity and readback with the host. Never open a second PR. Stop here.
     do("supply the filled description, title and guide parts to the host per deliver. Require a current successful preparation for this checkout, base, head and policy")
     title, file = do("obtain the host's for_publication handoff in artifact_dir. Keep its body byte for byte")
     do("compare the proposal with the template and diff. Use single-quoted shell literals with any embedded quotes escaped for the title, base and path. Never expand PR text")
+    Bash(git push -u origin <branch>)
     Bash(gh pr create --base <quoted-base> --title <quoted-title> --body-file <quoted-file> --draft)
     if failure: follow §Recovery and stop
     if base_pr and every branch below base has an open PR: follow §Link a stacked PR
@@ -125,6 +128,17 @@ if the change is visual: do("suggest the user record a screencast and add it und
   Write every step. Within How, skip a part that has nothing, such as the map when nothing moved. Where the template has a slot for Limits or Check, an empty one says so in one line, such as "None known.", since a missing one reads as never considered. Where it has no slot for a step, fold the step into the nearest section. Use a list only for parallel items, such as the map of moved pieces or the steps to check. State each fact once. Describe the current state, never its history: a fixed CI failure or a resolved conflict belongs in the commits.
 - **Check the body against the diff.** Before writing the body file, match each claim to the diff. Cut a change the diff does not make, name an unexpected change the body leaves out, and leave no placeholder. Only a section you cannot fill keeps its comment, per the Body rule. When an agent PR's body and code disagree, the commonest case is a claimed change the code never got, and such PRs merge far less often.
 - **Simplified governs the filled prose only.** The Simplified output style shapes the placeholder text you write into each section. It leaves the template's headings, emoji, and section count verbatim, per the Body rule above. Styling the scaffolding would break the template contract.
+
+## Publish a repaired draft
+
+The reviewed draft stays on GitHub until the host's one repair round finishes. Publish that result once, under the original draft grant.
+
+1. Read `host.repair_result(ref)`. Its `head` must be the local HEAD. The PR's current head must be its `reviewedHead`, or its `head` when an earlier attempt already pushed. An empty `body` means it could not be composed: report its `remaining` list and stop.
+2. Compare the title and body in `before.json` with the host's saved preparation. If either differs, someone edited the PR: keep the result and stop.
+3. Write the result's `body` to `<artifact_dir>/pr.md` byte for byte. Push the branch.
+4. Read the PR again into `<artifact_dir>/pushed.json`. Only `headRefOid` may have changed, and it must be HEAD.
+5. Run `python3 <composer> check <artifact_dir>/pushed.json <url> && gh pr edit <url> --title "<same title>" --body-file <artifact_dir>/pr.md`. On a failure, follow §Recovery.
+6. Read it back and compare per §Recovery. Name the reviewed commit and the repaired tip separately. Request no second review.
 
 ## Section ownership
 

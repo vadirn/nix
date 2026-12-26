@@ -264,16 +264,151 @@ class Preparation(unittest.TestCase):
             self.prepare()
         work.assert_not_called()
 
-        def stage_file():
+        def stage_file(directory):
             return stage.for_publication(
-                self.host, "demo", "author", self.current, self.root, host_allowed=True
+                self.host, "demo", "author", self.current, directory, host_allowed=True
             )
 
-        title, path = stage_file()
+        title, path = stage_file(self.root)
         self.assertEqual(title, DRAFT["title"])
         self.assertEqual(path.read_bytes(), packet["body"].encode())
+        with self.assertRaisesRegex(ValueError, "already used"):
+            stage_file(self.root)
+        fresh = self.root / "fresh"
+        fresh.mkdir()
         with self.assertRaisesRegex(ValueError, "outside grant"):
-            stage_file()
+            stage_file(fresh)
+        self.assertEqual(list(fresh.iterdir()), [])
+        (fresh / "pr.partial").write_text("mine")
+        with self.assertRaises(FileExistsError):
+            stage_file(fresh)
+        self.assertEqual((fresh / "pr.partial").read_text(), "mine")
+
+    def test_failed_write_keeps_the_handoff(self):
+        self.finish(self.receipt())
+        with patch.object(stage, "run_package", self.fake):
+            packet = self.prepare()
+
+        def hand_over(directory):
+            return stage.for_publication(
+                self.host, "demo", "author", self.current, directory, host_allowed=True
+            )
+
+        with self.assertRaises(FileNotFoundError):
+            hand_over(self.root / "missing")
+        self.assertEqual(hand_over(self.root)[1].read_text(), packet["body"])
+
+    def test_subfolder_belongs_to_the_worktree_that_holds_it(self):
+        folder = self.tree / "pkg"
+        folder.mkdir()
+        rival = replace(self.grant, ref="second", principal="other")
+        inside = replace(self.current, checkout=str(folder))
+        self.assertEqual(self.host.claim(rival, inside), "conflict")
+        (folder / ".git").mkdir()
+        self.assertEqual(self.host.claim(rival, inside), "conflict")
+        self.host.cancel("demo")
+        self.assertEqual(self.host.claim(rival, inside), "claimed")
+
+    def test_hidden_changes_stop_preparation(self):
+        self.finish(self.receipt())
+        hidden = {
+            "working tree": [
+                (("config", "status.showUntrackedFiles", "no"), "new.py"),
+            ],
+            "flags": [
+                (("update-index", "--assume-unchanged", "name.py"), "name.py"),
+                (("update-index", "--no-assume-unchanged", "name.py"), None),
+                (("update-index", "--skip-worktree", "name.py"), "name.py"),
+            ],
+        }
+        with patch.object(stage, "run_package") as workflow:
+            for reason, cases in hidden.items():
+                for command, changed in cases:
+                    self.git(*command)
+                    if not changed:
+                        continue
+                    path = self.tree / changed
+                    before = path.read_text() if path.exists() else None
+                    path.write_text("hidden = True\n")
+                    with self.assertRaisesRegex(ValueError, reason):
+                        self.prepare()
+                    path.write_text(before) if before else path.unlink()
+            workflow.assert_not_called()
+
+    def test_sparse_checkout_can_be_prepared(self):
+        self.finish(self.receipt())
+        self.git("sparse-checkout", "set", "--no-cone", "/name.py")
+        self.assertFalse((self.tree / "README").exists())
+        with patch.object(stage, "run_package", self.fake):
+            self.assertEqual(self.prepare()["status"], "prepared")
+
+    def test_slow_composer_keeps_the_evidence(self):
+        self.finish(self.receipt())
+        slow = stage.subprocess.TimeoutExpired("compose", 10)
+        with (
+            patch.object(stage, "run_package", self.fake),
+            patch.object(stage, "compose", side_effect=slow),
+        ):
+            packet = self.prepare()
+        self.assertEqual(packet["status"], "blocked")
+        self.assertEqual(self.host.preparation("demo"), packet)
+
+    def test_body_that_cannot_be_composed_keeps_the_evidence(self):
+        self.finish(self.receipt())
+        broken = DRAFT | {"description": DRAFT["description"] + "\n\n## Guide\n\nMine."}
+        for status in ("blocked", "prepared"):
+            with patch.object(
+                stage,
+                "run_package",
+                lambda request, status=status: self.fake(request) | {"status": status},
+            ):
+                packet = self.prepare(broken)
+            self.assertEqual(packet["status"], "blocked")
+            self.assertIn("Ambiguous Guide heading", " ".join(packet["gaps"]))
+            self.assertEqual(self.host.preparation("demo"), packet)
+            self.assertEqual(self.act("prepare"), "preparation blocked")
+        with patch.object(stage, "run_package", self.fake):
+            self.assertEqual(self.prepare()["status"], "prepared")
+
+    def test_one_request_opens_a_draft_once(self):
+        def publish(ref, turn, number):
+            grant = replace(self.grant, ref=ref, human_turn=turn)
+            self.host.cancel("demo")
+            self.current = replace(self.current, pr=None)
+            self.assertEqual(self.host.claim(grant, self.current), "claimed")
+
+            def act(op, **kw):
+                return self.host.attempt(
+                    ref, "author", self.current, op, host_allowed=True, **kw
+                )
+
+            self.assertEqual(act("edit"), "admit")
+            key = self.host.checks(ref)[0]["id"]
+            self.assertEqual(act("test-repair", check=key), "admit")
+            self.host.finish_check(
+                ref,
+                "author",
+                self.current,
+                key,
+                passed=True,
+                receipt=json.dumps(self.receipt() | {"id": key}),
+            )
+            with patch.object(stage, "run_package", self.fake):
+                packet = stage.prepare(
+                    self.host, ref, "author", self.current, DRAFT, host_allowed=True
+                )
+            back = self.readback(packet) | {
+                "number": number,
+                "url": f"https://github.com/demo/app/pull/{number}",
+            }
+            verdict = act("open-draft", pr_result=number, readback=back)
+            self.host.cancel(ref)
+            return verdict
+
+        self.assertEqual(publish("one", "request", 42), "admit")
+        self.assertEqual(publish("two", "request", 42), "draft already assigned")
+        self.assertEqual(publish("three", "request", 43), "admit")
+        self.assertEqual(publish("four", "later request", 42), "admit")
 
     def test_blocked_packet_survives_and_never_releases_a_draft(self):
         self.finish(self.receipt())
