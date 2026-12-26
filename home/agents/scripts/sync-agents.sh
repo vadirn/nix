@@ -13,8 +13,8 @@ LINKS=(
   ".local/bin/skills-add|home/agents/scripts/skills-add.sh"
   ".local/bin/build-claude-md|home/claude/build-claude-md.sh"
   ".local/bin/sync-agents|home/agents/scripts/sync-agents.sh"
-  ".local/bin/pr-template|home/agents/skills/git/scripts/pr-template.sh"
-  ".local/bin/pr-gif|home/agents/skills/git/scripts/pr-gif.py"
+  ".local/bin/pr-template|home/agents/plugins/vdrn/skills/git/scripts/pr-template.sh"
+  ".local/bin/pr-gif|home/agents/plugins/vdrn/skills/git/scripts/pr-gif.py"
   ".claude/settings.json|home/claude/settings.json"
   ".claude/hooks|home/claude/hooks"
   ".claude/bin|home/claude/bin"
@@ -47,7 +47,7 @@ CLAUDE_SKILLS="$HOME/.claude/skills"
 mkdir -p "$AGENTS_SKILLS" "$CLAUDE_SKILLS"
 find "$AGENTS_SKILLS" "$CLAUDE_SKILLS" -maxdepth 1 -type l -delete
 
-for src in "$ROOT/home/agents/skills/"*/; do
+for src in "$ROOT/home/agents/skills/"*/ "$ROOT/home/agents/plugins/"*/skills/*/; do
   [ -d "$src" ] || continue
   [ -f "$src/SKILL.md" ] || continue
   name=$(basename "$src")
@@ -59,6 +59,8 @@ if [ -d "$HOME/.claude/plugins/cache" ]; then
   find "$HOME/.claude/plugins/cache" -mindepth 3 -maxdepth 5 -type d -name skills | while read -r dir; do
     for skill in "$dir"/*/; do
       [ -f "$skill/SKILL.md" ] || continue
+      # This repo's own copy wins over an installed plugin's.
+      [ -L "$AGENTS_SKILLS/$(basename "$skill")" ] && continue
       ln -sfn "$skill" "$AGENTS_SKILLS/$(basename "$skill")"
     done
   done

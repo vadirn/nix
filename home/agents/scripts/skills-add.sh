@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install/update/remove agent skills vendored into home/agents/skills/<name>/
+# Install/update/remove agent skills vendored into home/agents/skills/<name>/,
+# or home/agents/plugins/<plugin>/skills/<name>/ for a skill a plugin publishes,
 # from upstream GitHub repos. See home/agents/scripts/README or the commit
 # message for design rationale. Runs from the user shell — not Claude's sandbox.
 set -euo pipefail
@@ -21,6 +22,7 @@ resolve_path() {
 SCRIPT_PATH="$(resolve_path "$0")"
 REPO_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/../../.." && pwd -P)"
 SKILLS_DIR="$REPO_ROOT/home/agents/skills"
+PLUGINS_DIR="$REPO_ROOT/home/agents/plugins"
 CLAUDE_SKILLS="$HOME/.claude/skills"
 AGENTS_SKILLS="$HOME/.agents/skills"
 
@@ -53,6 +55,17 @@ USAGE
 }
 
 # ---- helpers ----
+
+# A skill's folder: where it already lives, else the default for a new one.
+skill_dir() {
+  local dir
+  for dir in "$PLUGINS_DIR"/*/skills/"$1"; do
+    [ -d "$dir" ] || continue
+    printf '%s\n' "$dir"
+    return
+  done
+  printf '%s\n' "$SKILLS_DIR/$1"
+}
 
 lowercase() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
@@ -193,7 +206,8 @@ EOF
 
 ensure_symlinks() {
   local name="$1"
-  local target="$SKILLS_DIR/$name"
+  local target
+  target="$(skill_dir "$name")"
   mkdir -p "$CLAUDE_SKILLS" "$AGENTS_SKILLS"
   local link
   for link in "$CLAUDE_SKILLS/$name" "$AGENTS_SKILLS/$name"; do
@@ -206,7 +220,8 @@ ensure_symlinks() {
 
 install_skill() {
   local repo="$1" sha="$2" name="$3" src_dir="$4" narrow="$5" subdir="$6"
-  local target="$SKILLS_DIR/$name"
+  local target
+  target="$(skill_dir "$name")"
   local source_file="$target/.source"
 
   if [ -e "$target" ] && [ ! -f "$source_file" ] && [ ! -f "$target/.diff" ]; then
@@ -282,7 +297,7 @@ install_skill() {
 
 cmd_list() {
   local any=0 src name
-  for src in "$SKILLS_DIR"/*/.source; do
+  for src in "$SKILLS_DIR"/*/.source "$PLUGINS_DIR"/*/skills/*/.source; do
     [ -f "$src" ] || continue
     any=1
     name="$(basename "$(dirname "$src")")"
@@ -297,7 +312,8 @@ cmd_list() {
 
 cmd_remove() {
   local name="$1"
-  local target="$SKILLS_DIR/$name"
+  local target
+  target="$(skill_dir "$name")"
   local src="$target/.source"
   [ -f "$src" ] || die "not vendored: $name (missing $src)"
   if [ -f "$target/.diff" ]; then
@@ -318,12 +334,13 @@ cmd_update() {
   local src_list=""
 
   if [ -n "$target_name" ]; then
-    local src="$SKILLS_DIR/$target_name/.source"
+    local src
+    src="$(skill_dir "$target_name")/.source"
     [ -f "$src" ] || die "not vendored: $target_name (missing $src)"
     src_list="$src"
   else
     local s
-    for s in "$SKILLS_DIR"/*/.source; do
+    for s in "$SKILLS_DIR"/*/.source "$PLUGINS_DIR"/*/skills/*/.source; do
       [ -f "$s" ] || continue
       src_list="${src_list}${s}
 "
@@ -378,7 +395,8 @@ EOF
 # (already cloned at <sha>), then recomputes hash= in .source.
 diff_one_skill() {
   local name="$1" tmp="$2" sha="$3"
-  local skill_dir="$SKILLS_DIR/$name"
+  local skill_dir
+  skill_dir="$(skill_dir "$name")"
   local source_file="$skill_dir/.source"
   [ -f "$source_file" ] || die "not vendored: $name (missing $source_file)"
 
@@ -461,7 +479,8 @@ cmd_diff() {
   local target_name="${1:-}"
 
   if [ -n "$target_name" ]; then
-    local src="$SKILLS_DIR/$target_name/.source"
+    local src
+    src="$(skill_dir "$target_name")/.source"
     [ -f "$src" ] || die "not vendored: $target_name (missing $src)"
     local repo commit
     repo="$(get_source_field "$src" repo)"
@@ -476,7 +495,7 @@ cmd_diff() {
   local any=0 src name
   # First pass: collect all (name, repo, commit) tuples.
   local skill_list=""
-  for src in "$SKILLS_DIR"/*/.source; do
+  for src in "$SKILLS_DIR"/*/.source "$PLUGINS_DIR"/*/skills/*/.source; do
     [ -f "$src" ] || continue
     any=1
     name="$(basename "$(dirname "$src")")"
