@@ -9,6 +9,7 @@ from pathlib import Path
 import draft_preparation as prep
 from delivery_guard import checkout_id, encode, write
 from draft_preparation import require
+from independent_review import review_receipt
 
 MAX_SUBMISSIONS = 3
 
@@ -349,7 +350,7 @@ def wake(
         require(verdict == "admit", verdict)
         active, _ = fresh()
         require(active["reviewer"] == key, "review reservation lost")
-        result = review(current.checkout, output)
+        result = review_receipt(review, current.checkout, output)
         reports = [
             {
                 "producer": "guide",

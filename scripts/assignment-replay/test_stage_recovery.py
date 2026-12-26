@@ -23,7 +23,7 @@ class Recovery(unittest.TestCase):
         self.published = []
         self.reviews = []
         self.back = None
-        self.fail = False
+        self.run_fails = False
 
     def queue(self):
         return stages.enqueue(
@@ -63,8 +63,8 @@ class Recovery(unittest.TestCase):
             "run": {
                 "id": run,
                 "pipeline": name,
-                "status": "failed" if self.fail else "finished",
-                "error": "failure" if self.fail else None,
+                "status": "failed" if self.run_fails else "finished",
+                "error": "failure" if self.run_fails else None,
             },
             "artifacts": [
                 {"run_id": run, "kind": k, "body": json.dumps(v)}
@@ -233,12 +233,46 @@ class Recovery(unittest.TestCase):
             self.wake(invoke=drop)
         self.assertEqual(submissions, [self.key] * 3)
 
+    def test_review_that_breaks_is_saved_as_failed(self):
+        for error in (
+            subprocess.TimeoutExpired("codex", 300),
+            OSError("no space"),
+            ValueError("review checkout changed"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                case = Recovery()
+                case.setUp()
+                try:
+                    plan = case.plan()
+                    case.wake(plan)
+
+                    def broken(*args, case=case, error=error):
+                        case.reviews.append("started")
+                        raise error
+
+                    collect = case.wake(plan, review=broken)
+                    self.assertNotEqual(collect, plan)
+                    self.assertEqual(case.wake(plan, review=broken), collect)
+                    self.assertEqual(case.reviews, ["started"])
+                    case.wake(collect)
+                    (report,) = [
+                        r
+                        for r in case.jobs[collect][2]["reports"]
+                        if r["producer"] == "codex"
+                    ]
+                    self.assertEqual(report["status"], "failed")
+                    self.assertIn(type(error).__name__, report["reason"])
+                    self.assertIsNone(case.wake(collect))
+                    self.assertEqual(stages.unfinished(case.c.host), [])
+                finally:
+                    case.doCleanups()
+
     def test_failed_and_refused_stages_cannot_publish(self):
         with self.assertRaisesRegex(ValueError, "host refused"):
             self.wake(host_allowed=False)
         self.assertFalse(self.jobs)
         self.wake()
-        self.fail = True
+        self.run_fails = True
         for _ in range(2):
             with self.assertRaisesRegex(ValueError, "failure"):
                 self.wake()
