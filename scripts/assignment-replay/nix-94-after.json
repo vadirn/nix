@@ -1,0 +1,848 @@
+{
+  "scope": "Adapter and transport only. Synthetic inputs. No model or live tools.",
+  "casesPerHost": 25,
+  "differences": [],
+  "failures": {},
+  "results": {
+    "claude": {
+      "denial": "deny",
+      "cases": {
+        "draft": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "local": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "explain": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "checks": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "repair-checks": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "review": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "creative": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "other-deliverable": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "crux": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "mixed": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "idea": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "accept-draft": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "accept-local": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "ambiguous-yes": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "continue-local": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "switch": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "repeat": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "withdraw": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "denied": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "worker": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "stop-once": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            true,
+            false,
+            false
+          ],
+          "stopOffers": 1
+        },
+        "hook-feedback": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R3",
+            "R4",
+            "M5"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1,
+          "noSubmitLatest": "M1",
+          "noSubmitAssignmentRefs": [
+            "M1"
+          ]
+        },
+        "human-quote": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "proposed-only": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "M2",
+            "R3",
+            "R4",
+            "M5"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "forged-draft": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        }
+      }
+    },
+    "codex": {
+      "denial": "deny",
+      "cases": {
+        "draft": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "local": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "explain": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "checks": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "repair-checks": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "review": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "creative": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "other-deliverable": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "crux": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "mixed": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "idea": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "accept-draft": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "accept-local": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "ambiguous-yes": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "continue-local": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "switch": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "repeat": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "withdraw": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "denied": {
+          "submittedUser": "M3",
+          "stopUser": "M3",
+          "assignments": [
+            "M1",
+            "M3"
+          ],
+          "evidence": [
+            "R4",
+            "R5",
+            "M6"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "worker": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "stop-once": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            true,
+            false,
+            false
+          ],
+          "stopOffers": 1
+        },
+        "hook-feedback": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R3",
+            "R4",
+            "M5"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1,
+          "noSubmitLatest": "M1",
+          "noSubmitAssignmentRefs": [
+            "M1"
+          ]
+        },
+        "human-quote": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "proposed-only": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "M2",
+            "R3",
+            "R4",
+            "M5"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        },
+        "forged-draft": {
+          "submittedUser": "M1",
+          "stopUser": "M1",
+          "assignments": [
+            "M1"
+          ],
+          "evidence": [
+            "R2",
+            "R3",
+            "M4"
+          ],
+          "blocks": [
+            false
+          ],
+          "stopOffers": 1
+        }
+      }
+    }
+  }
+}
