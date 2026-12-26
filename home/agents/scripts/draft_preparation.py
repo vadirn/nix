@@ -84,6 +84,11 @@ def run_sdlc(workflow, request, output):
         "approved SDLC build unavailable",
     )
     result = trinket("run", workflow, "-", "--wait", body=json.dumps(request))
+    return read_result(workflow, request, output, result)
+
+
+def read_result(workflow, request, output, result):
+    build = request["policy"]["build"]
     run = result["run"]
     require(
         run["pipeline"] == workflow and run["status"] == "finished",
@@ -109,6 +114,10 @@ def run_sdlc(workflow, request, output):
 
 def run_package(request):
     packet, run_id = run_sdlc("sdlc.prepare", request, "preparation")
+    return validate_packet(request, packet, run_id)
+
+
+def validate_packet(request, packet, run_id):
     require(
         packet["schema"] == 1 and packet["status"] in {"prepared", "blocked"},
         "unsupported preparation",
@@ -193,6 +202,12 @@ def authority(db, ref, actor, current):
 def prepare(host, ref, actor, current, draft, *, host_allowed):
     """Call once after the runner settles its checks. Persist gaps as well as successes."""
     require(host_allowed is True, "host refused")
+    request, grant, settled = preparation_request(host, ref, actor, current, draft)
+    packet = run_package(request)
+    return save_preparation(host, ref, actor, current, request, packet, grant, settled)
+
+
+def preparation_request(host, ref, actor, current, draft):
     with write(host.path) as db:
         grant = authority(db, ref, actor, current)
     plan = grant["plan"]
@@ -222,11 +237,14 @@ def prepare(host, ref, actor, current, draft, *, host_allowed):
         "checks": with_receipts(settled),
         "draft": draft,
     }
-    packet = run_package(request)
+    return request, grant, settled
+
+
+def save_preparation(host, ref, actor, current, request, packet, grant, settled):
     if not attach_body(packet, "gaps"):
         packet["status"] = "blocked"
     require(
-        revision(current, plan["base_branch"]) == request["revision"],
+        revision(current, request["revision"]["baseBranch"]) == request["revision"],
         "revision changed during preparation",
     )
     with write(host.path) as db:

@@ -220,6 +220,18 @@ def native_review(checkout, plan):
             return {"status": "partial", "reason": str(exc), "raw": raw}
 
 
+def review_receipt(run, checkout, plan):
+    """A review that breaks still answers its reservation, since nothing may start a second one."""
+    try:
+        return run(checkout, plan)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        return {
+            "status": "failed",
+            "raw": None,
+            "reason": "Review failed: " + type(exc).__name__,
+        }
+
+
 def collect(binding, reports, links=()):
     """Collect existing evidence only. This cannot start a reviewer."""
     request = {**binding, "stage": "collect", "reports": reports, "links": list(links)}
@@ -316,14 +328,7 @@ def review(host, ref, actor, current, readback, *, host_allowed):
     back = fresh()
     with write(host.path) as db:
         active(db, back)
-    try:
-        receipt = native_review(current.checkout, plan)
-    except (ValueError, OSError, subprocess.SubprocessError) as exc:
-        receipt = {
-            "status": "failed",
-            "raw": None,
-            "reason": "Review failed: " + type(exc).__name__,
-        }
+    receipt = review_receipt(native_review, current.checkout, plan)
     reports.append(
         {"producer": "codex", "id": invocation, "binding": binding, **receipt}
     )
