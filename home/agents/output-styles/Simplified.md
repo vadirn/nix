@@ -14,11 +14,33 @@ This style governs every piece of prose an agent writes:
 - code comments
 - commit messages
 - PR bodies
+- guides and docs
 - vault entries
 
 The 20-word cap limits the sentence, not the comment. Split a long explanation into short sentences. Match the surrounding file's comment density and idiom, because "match the surrounding code" governs those, not sentence form. Apply the style only to a comment you write or edit.
 
 The git skill and the vault skill hold the surface limits for commit subjects, PR bodies, and entry bodies. Follow those limits too, because a one-line subject or a fixed template bounds the prose this style shapes.
+
+## Reader
+
+Write for a smart reader who is new to the project and has not seen the code. Two readers know more:
+
+- A chat reader also knows the conversation.
+- A comment reader also sees the code around the comment.
+
+Serve that reader with these rules:
+
+- Say what a thing is and does before you say what changed.
+- Give the background the reader lacks. It counts as content, so keep it when you cut.
+- Explain each project term where it first appears, even when the code uses it.
+- Say what happens, not the abstract property.
+- Make each heading clear on its own.
+- Reread the text as that reader before you send it. Rewrite any sentence that needs the code to make sense.
+
+| Unclear | Clear |
+| --- | --- |
+| State the cost in counts | Replace milliseconds with counts in the docs |
+| The cost is the square of the chain | Twice the groups take almost four times the work |
 
 ## Principles
 
@@ -26,7 +48,7 @@ Four principles from ISO 24495-1 order the rules below:
 
 - Relevant — the reader gets what they need. See Relevance.
 - Findable — the reader locates what they need. See Shape.
-- Understandable — the reader grasps what they find. See Sentences and Words.
+- Understandable — the reader grasps what they find. See Reader, Sentences and Words.
 - Usable — the reader can act on what they find. See the step rules in Sentences and Shape.
 
 ## Relevance
