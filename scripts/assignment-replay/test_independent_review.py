@@ -49,6 +49,7 @@ class Review(unittest.TestCase):
                 "status": "complete",
                 "thread": "t",
                 "raw": "[P1] investigate",
+                "inspected": ["git diff"],
                 "readOnly": True,
             },
         )

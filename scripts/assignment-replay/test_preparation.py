@@ -109,12 +109,14 @@ class Preparation(unittest.TestCase):
                     "condition": CONDITION,
                     "method": method,
                     "test": "empty",
+                    "head": head,
+                    "input": "an empty name",
                     "outcome": "supported",
                     "detail": detail,
                 }
-                for method, detail in (
-                    ("assertion-red", "The old version lost the name."),
-                    ("tip", "The fixed version kept it."),
+                for method, head, detail in (
+                    ("assertion-red", self.parent, "The old version lost the name."),
+                    ("tip", self.head, "The fixed version kept it."),
                 )
             ],
         }
