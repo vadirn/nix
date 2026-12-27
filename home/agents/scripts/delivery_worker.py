@@ -548,6 +548,15 @@ class Worker:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         # The lock is held, so this half-written handoff belongs to a pass that died.
         (folder / "pr.partial").unlink(missing_ok=True)
+
+        def unless_withdrawn(step, *args):
+            """Look for a withdrawal right before a step that others can see."""
+            self.claim(ref)
+            return step(*args)
+
+        def push(head):
+            unless_withdrawn(remote.push, head)
+
         end = time.time() + PASS_SECONDS
         while time.time() < end:
             claim, _, current = self.claim(ref)
@@ -561,7 +570,7 @@ class Worker:
                 continue
             packet = self.host.preparation(ref)
             if packet and packet["status"] == "prepared" and claim["phase"] == "draft":
-                self.offer(remote, packet, folder, current)
+                self.offer(remote, packet, folder, current, push)
             following = stages.wake(
                 self.host,
                 key,
@@ -569,9 +578,9 @@ class Worker:
                 current,
                 host_allowed=True,
                 readback=lambda number=current.pr: remote.read(number),
-                publish=lambda _key, title, file: remote.publish(title, file),
+                publish=lambda _key, *text: unless_withdrawn(remote.publish, *text),
                 directory=folder,
-                review=self.review,
+                review=lambda *plan: unless_withdrawn(self.review, *plan),
                 invoke=self.invoke,
             )
             if following == key:
@@ -637,7 +646,7 @@ class Worker:
             )
             require(verdict in ("recorded", "already recorded"), verdict)
 
-    def offer(self, remote, packet, folder, current):
+    def offer(self, remote, packet, folder, current, push):
         """Everything that can be refused happens before the single publication is spent."""
         checked = packet["revision"]
         require(remote.read() is None, "this branch already has a PR")
@@ -654,7 +663,7 @@ class Worker:
             "the parent moved on GitHub since the checks ran",
         )
         try:
-            remote.push(checked["head"])
+            push(checked["head"])
         except subprocess.CalledProcessError as exc:
             raise ValueError("push refused: " + tail(exc)) from exc
 

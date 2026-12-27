@@ -14,11 +14,11 @@ Assignments follow [this format](../../home/agents/skills/deliver/references/ass
 
 ## How a check runs
 
-Each check gets a fresh copy of one commit. `assertion-red` and `comparison` also run on the merge base, with the test files carried over. The macOS sandbox lets the command read the system and its copy, write only its copy and use no network. It can still see that a file outside exists, and its size, but not read it. Dependencies install in an earlier step that can reach the web over HTTPS, but nothing on this Mac and not the home folder. The check then runs in a folder that step cannot reach. Only an `AssertionError` counts as failing for the right reason. The `input` text is the author's word: the runner cannot see what a test passes in.
+Each check gets a fresh copy of one commit. `assertion-red` and `comparison` also run on the merge base, with the test files carried over. The macOS sandbox lets the command read the system and its copy, write only its copy and use no network. It can still see that a file outside exists, and its size, but not read it. Dependencies install in an earlier step that can reach the web over HTTPS, but nothing on this Mac and not the home folder. The check then runs on fresh copies of the files, so nothing that step left running can read them. Only an `AssertionError` counts as failing for the right reason. The `input` text is the author's word: the runner cannot see what a test passes in.
 
 ## When it waits
 
-The worker notifies you once and `deliver status` keeps the reason. `deliver retry <ref>` continues after you fix a cause outside the draft, such as a refused title check, a failed push or an interrupted check. One retry covers one interruption. `deliver withdraw <ref>` stops it before its next step and frees the checkout. A withdrawn assignment needs a new prompt from you before a chat can assign it again.
+The worker notifies you once and `deliver status` keeps the reason. `deliver retry <ref>` continues after you fix a cause outside the draft, such as a refused title check, a failed push or an interrupted check. One retry covers one interruption. `deliver withdraw <ref>` stops it before the next push, PR or review and frees the checkout. A withdrawn assignment needs a new prompt from you before a chat can assign it again.
 
 - A failed read, such as GitHub being offline, repeats with growing pauses. After eight failures it waits.
 - A check that was interrupted or could not run waits, because its result is unknown.

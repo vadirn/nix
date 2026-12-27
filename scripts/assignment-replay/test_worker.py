@@ -733,6 +733,28 @@ class Work(unittest.TestCase):
         self.assertIsNone(self.job()["attention"])
         self.assertEqual(self.claims()[0]["phase"], "cancelled")
 
+    def test_a_withdrawal_stops_the_next_visible_step(self):
+        for step, seen in (
+            ("check_text", (0, 0, 0)),
+            ("push", (1, 0, 0)),
+            ("publish", (1, 1, 0)),
+        ):
+            with self.subTest(step):
+                self.setUp()
+                real = getattr(self.github, step)
+
+                def during(*args, real=real):
+                    real(*args)
+                    body = {**self.request(action="withdraw"), "ref": self.job()["ref"]}
+                    (self.inbox / "stop.json").write_text(json.dumps(body))
+
+                setattr(self.github, step, during)
+                self.ask()
+                made = self.github.pushed, self.github.created, len(self.reviews)
+                self.assertEqual(made, seen)
+                self.assertIsNone(self.job()["attention"])
+                self.assertEqual(self.claims()[0]["phase"], "cancelled")
+
     def test_an_older_prompt_cannot_bring_withdrawn_work_back(self):
         self.problem = "later"
         self.person("something else", "t")
