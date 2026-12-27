@@ -187,6 +187,14 @@ def draft_rows(db):
             "SELECT ref,stopped FROM delivery_stage WHERE stopped IS NOT NULL"
         ):
             stopped.setdefault(ref, []).append(reason)
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='delivery_job'"
+    ).fetchone():
+        for ref, reason in db.execute(
+            "SELECT ref,attention FROM delivery_job WHERE attention IS NOT NULL"
+        ):
+            if reason not in stopped.get(ref, []):
+                stopped.setdefault(ref, []).append(reason)
     for row in db.execute("""SELECT c.*,p.packet,r.result AS review,d.result AS proposal,f.result AS repair
             FROM claim c JOIN preparation p USING(ref)
             LEFT JOIN independent_review r USING(ref) LEFT JOIN review_display d USING(ref)

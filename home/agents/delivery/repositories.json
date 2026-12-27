@@ -1,0 +1,20 @@
+{
+  "sdlc": "387f7585219ff12b3fbf61542b2f9b2d4c337b6570e54edfea51ebd4d459611f",
+  "repositories": {
+    "vadirn/crux": {
+      "install": ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
+      "checks": {
+        "types": {
+          "run": ["bun", "run", "check"],
+          "always": true,
+          "note": "The full suite runs in CI, not here."
+        },
+        "tests": {
+          "run": ["bun", "test", "--reporter", "junit", "--reporter-outfile", "{report}", "./{file}"],
+          "always": false,
+          "files": ["test/*.test.ts", "test/harness.ts", "test/fixtures/*"]
+        }
+      }
+    }
+  }
+}

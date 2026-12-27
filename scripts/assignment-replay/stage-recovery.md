@@ -9,7 +9,7 @@ The host can resume three short SDLC calls through the Rust client. Each invocat
 5. Leave `review=None` while heavy work is deferred. When allowed, pass `independent_review.native_review`. A review that times out or breaks is saved as failed. A reservation with no receipt, such as after a crash, needs reconciliation. Collection preserves unavailable or incomplete evidence. Check the persisted result before reporting success.
 6. The host invokes `trinket-next run <workflow> - --key <key> --package-hash <hash> --json` and `trinket-next show <id> --json`. Use the same private store across restarts. The first call saves the request before submitting. A missing submission reply permits at most three submissions in total with the original key. The next wake then stops the stage and records why. Only a late reply to one of those submissions reopens it. A refused submission or status read (exit 2) stops the stage and records why. Any other failed status read can be repeated. A refusal, changed input, failed run or unresolved write needs attention. Never manufacture a fresh key to retry an uncertain action.
 
-The Rust client needs the keyed admission route. An older daemon refuses that route. Never fall back to unkeyed submission. This module installs no scheduler, gives no permission to publish and changes no global hooks.
+The Rust client needs the keyed admission route. An older daemon refuses that route. Never fall back to unkeyed submission. This module installs no scheduler, gives no permission to publish and changes no global hooks. [The delivery worker](worker.md) supplies all three.
 
 Run `python3 -B -m unittest discover -s scripts/assignment-replay -p test_stage_recovery.py` from the Nix root for the isolated host tests.
 
