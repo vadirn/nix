@@ -126,7 +126,7 @@
           },
           {
             "type": "command",
-            "command": "python3 ~/.claude/hooks/direnv-env.py",
+            "command": "zsh ~/.claude/hooks/direnv-env.sh",
             "timeout": 30
           }
         ]
@@ -137,7 +137,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ~/.claude/hooks/direnv-env.py",
+            "command": "zsh ~/.claude/hooks/direnv-env.sh",
             "timeout": 30
           }
         ]
