@@ -1,4 +1,5 @@
 import json
+import subprocess
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -83,6 +84,21 @@ class Desktop(unittest.TestCase):
         with write(self.host.path) as db:
             db.execute("UPDATE claim SET phase='cancelled'")
         self.assertEqual(self.rows()[0]["phase"], "cancelled")
+
+    def test_refused_status_read_explains_the_waiting_draft(self):
+        r = self.runbook
+        key = r.plan()
+        self.assertEqual(r.wake(key), key)
+        self.assertEqual(self.rows()[0]["gaps"], [])
+
+        def refused(*args):
+            raise subprocess.CalledProcessError(2, args)
+
+        with self.assertRaises(ValueError):
+            r.wake(key, invoke=refused)
+        (row,) = self.rows()
+        self.assertEqual(row["reviewer"], "waiting")
+        self.assertIn("status read refused", " ".join(row["gaps"]))
 
     def test_wrong_assignment_cannot_clear_a_draft(self):
         self.runbook.plan()

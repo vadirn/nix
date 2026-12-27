@@ -347,6 +347,35 @@ class Recovery(unittest.TestCase):
         self.assertEqual(calls, ["run"])
         self.assertEqual(stages.unfinished(self.c.host), [])
 
+    def test_refused_status_read_is_never_retried(self):
+        self.wake()
+        calls = []
+
+        def refused(*args):
+            calls.append(args[0])
+            raise subprocess.CalledProcessError(2, args)
+
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "status read refused"):
+                self.wake(invoke=refused)
+        self.assertEqual(calls, ["show"])
+        self.assertIn("status read refused", self.stopped())
+        self.assertEqual(stages.unfinished(self.c.host), [])
+        self.assertFalse(self.published)
+
+    def test_unreachable_status_read_can_be_retried(self):
+        self.wake()
+
+        def unreachable(*args):
+            raise subprocess.CalledProcessError(3, args)
+
+        for _ in range(stages.MAX_SUBMISSIONS + 1):
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.wake(invoke=unreachable)
+        self.assertIsNone(self.stopped())
+        self.assertEqual(self.wake(), self.key)
+        self.assertEqual(self.c.host.preparation(self.ref)["status"], "prepared")
+
     def test_withdrawal_during_readback_prevents_review(self):
         plan = self.plan()
         self.wake(plan)

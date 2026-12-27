@@ -127,6 +127,16 @@ def stop(host, key, reason):
     raise ValueError(reason)
 
 
+def ask(host, key, invoke, request, *args, **options):
+    """Exit 2 is a refusal that repeating cannot change. Any other failure can be retried."""
+    try:
+        return invoke(*args, **options)
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode == 2:
+            stop(host, key, f"{request} refused, reconcile with the owner")
+        raise
+
+
 def receipt(host, row, actor, current, invoke):
     key, stage, run = row["key"], row["stage"], row["run"]
     request = json.loads(row["body"])
@@ -150,21 +160,20 @@ def receipt(host, row, actor, current, invoke):
                     (NO_REPLY, key),
                 )
         require(reserved, NO_REPLY)
-        try:
-            response = invoke(
-                "run",
-                workflow,
-                "-",
-                "--key",
-                key,
-                "--package-hash",
-                request["policy"]["build"],
-                body=row["body"],
-            )
-        except subprocess.CalledProcessError as exc:
-            if exc.returncode == 2:
-                stop(host, key, "submission refused, reconcile with the owner")
-            raise
+        response = ask(
+            host,
+            key,
+            invoke,
+            "submission",
+            "run",
+            workflow,
+            "-",
+            "--key",
+            key,
+            "--package-hash",
+            request["policy"]["build"],
+            body=row["body"],
+        )
         result = response["run"]
         run = result["id"]
         require(
@@ -178,7 +187,7 @@ def receipt(host, row, actor, current, invoke):
             )
             require(changed.rowcount, "conflicting run receipt")
         return None
-    response = invoke("show", str(run))
+    response = ask(host, key, invoke, "status read", "show", str(run))
     result = response["run"]
     require(result["id"] == run and result["pipeline"] == workflow, "wrong run")
     if result.get("asks"):
