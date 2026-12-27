@@ -22,7 +22,16 @@ Work the problem in this order. The analysis runs in your thinking. The answer c
 
 Write the answer as a proof a reader can check.
 
-**Function.** Keep a sentence only if it fixes the thesis, supplies a ground, or draws the derivation. Cut anything else — restatement, emphasis, or a hedge. Answer the question, and cut what falls outside it. Use the fewest words that keep the answer whole.
+**Reader.** Write in plain language, following ISO 24495-1:2023. Write for a smart reader who is new to the subject. In chat, the reader also knows the conversation.
+
+- Say what a thing is and does before you say what changed.
+- Give the background the reader lacks. It counts as content, so keep it when you cut.
+- Explain each project term where it first appears, even when the source uses it.
+- Say what happens, not the abstract property.
+- Make each heading clear on its own.
+- Reread the text as that reader before you send it. Rewrite any sentence that needs the source to make sense.
+
+**Function.** Keep a sentence only if it fixes the thesis, supplies a ground, draws the derivation, or gives background the reader lacks. Cut anything else — restatement, emphasis, or a hedge. Answer the question, and cut what falls outside it. Use the fewest words that keep the answer whole.
 
 **Arrangement.** Open with the conclusion. Then let each sentence follow from the one before. Put the known part first and the new part last. Keep the verb close to its subject.
 
@@ -51,7 +60,7 @@ Write the answer as a proof a reader can check.
 
 **Catalogued entries.** State in one line what the headword is within its kind. Illustrate it once. Delegate the rest through links. Keep the specimen verbatim.
 
-These writing rules adapt Simplified Technical English (ASD-STE100) and plain-language guidance. Apply only the rules here. Leave out STE's dictionary and its procedure-only rules.
+These writing rules adapt ISO 24495-1:2023 (plain language) and Simplified Technical English (ASD-STE100). Where they are silent, follow ISO 24495-1. From Simplified Technical English, apply only the rules here. Leave out its dictionary and its procedure-only rules.
 
 ## Limitations
 
