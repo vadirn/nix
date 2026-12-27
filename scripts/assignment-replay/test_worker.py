@@ -738,15 +738,20 @@ class Work(unittest.TestCase):
             ("check_text", (0, 0, 0)),
             ("push", (1, 0, 0)),
             ("publish", (1, 1, 0)),
+            ("read", (1, 1, 0)),
         ):
             with self.subTest(step):
                 self.setUp()
                 real = getattr(self.github, step)
 
-                def during(*args, real=real):
-                    real(*args)
+                def during(*args, real=real, step=step):
+                    found = real(*args)
+                    # The last read before the review comes once the review is reserved.
+                    if step == "read" and self.claims()[0]["phase"] != "pending":
+                        return found
                     body = {**self.request(action="withdraw"), "ref": self.job()["ref"]}
                     (self.inbox / "stop.json").write_text(json.dumps(body))
+                    return found
 
                 setattr(self.github, step, during)
                 self.ask()
