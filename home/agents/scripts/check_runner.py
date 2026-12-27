@@ -123,7 +123,6 @@ def copy(checkout, revision, tree):
     source = str(Path(checkout).resolve())
     git("fetch", "-q", "--no-tags", "--no-write-fetch-head", "--", source, revision)
     git("checkout", "-q", "--detach", revision)
-    require(git("rev-parse", "HEAD") == revision, "wrong revision in the copy")
 
 
 def results(report):
@@ -196,7 +195,6 @@ def once(checkout, revision, rule, install, file, carry, head, state):
             cache = state / "cache"
             cache.mkdir(exist_ok=True)
             code, output = contained(room, install, tree, 600, cache=cache.resolve())
-            require(code is not None, "Installing dependencies ran out of time")
             require(code == 0, "Dependencies did not install. " + output[-300:])
             # A process the install left behind keeps the network. Out of its reach now.
             room = room.with_name("check")

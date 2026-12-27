@@ -7,6 +7,8 @@ import socket
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "home/agents/scripts"))
 import check_runner as runner
@@ -156,6 +158,12 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
         listener = socket.create_server(("127.0.0.1", 0))
         self.addCleanup(listener.close)
         port = listener.getsockname()[1]
+        reach = """
+import socket
+try: socket.create_connection(("{}", {}), 1)
+except PermissionError: raise
+except OSError: pass
+"""
         local = self.c.root / "s"
         service = socket.socket(socket.AF_UNIX)
         self.addCleanup(service.close)
@@ -168,7 +176,7 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
             with socket.socket(family) as reachable:
                 reachable.connect(address)
         room = self.state.resolve()
-        cache = room / "cache"
+        cache = self.c.root.resolve() / "cache"
         cache.mkdir()
         self.addCleanup(shutil.rmtree, cache, True)
         for code, works in (
@@ -181,6 +189,10 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
                 f"s.connect({str(local)!r})",
                 False,
             ),
+            # An address nobody answers: only the sandbox says "not permitted".
+            (reach.format("192.0.2.1", 443), True),
+            (reach.format("192.0.2.1", 80), False),
+            (reach.format("127.0.0.1", 443), False),
             (f"open({str(cache / 'x')!r}, 'w')", True),
             (f"import os; os.listdir({str(Path.home())!r})", False),
             (f"open({str(self.c.tree / 'made')!r}, 'w')", False),
@@ -190,18 +202,17 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
             self.assertEqual(status == 0, works, (code, output))
 
     def test_time_runs_out_and_takes_the_children_along(self):
+        nap = f"sleep 31.{os.getpid()}"
         rules = json.loads(json.dumps(RULES))
         rules["checks"]["suite"] |= {
             "seconds": 2,
-            "run": ["/bin/sh", "-c", "sleep 31.4159 & sleep 31.4159"],
+            "run": ["/bin/sh", "-c", f"{nap} & {nap}"],
         }
         passed, receipt = self.run_check(rules=rules)
         self.assertFalse(passed)
         self.assertIn("ran out of time", receipt["summary"])
         found = shutil.which("pgrep")
-        left = runner.subprocess.run(
-            [found, "-f", "sleep 31.4159"], capture_output=True
-        )
+        left = runner.subprocess.run([found, "-f", nap], capture_output=True)
         self.assertEqual(left.stdout, b"")
 
     def test_the_check_runs_out_of_the_installs_reach(self):
@@ -222,6 +233,87 @@ case("moved", lambda: denied(lambda: os.stat(open("installed").read())))
             self.assertFalse(passed)
             self.assertTrue(receipt["unfinished"])
             self.assertIn("did not install", receipt["summary"])
+
+    def report(self, cases, code=0):
+        """A check that writes this report and exits with this code."""
+        rules = json.loads(json.dumps(RULES))
+        script = f'printf %s "$1" > "$0"; exit {code}'
+        body = f"<r>{cases}</r>"
+        rules["checks"]["suite"]["run"] = ["/bin/sh", "-c", script, "{report}", body]
+        return self.run_check(rules=rules)
+
+    def test_a_check_passes_only_when_tests_ran_and_none_failed(self):
+        good = "<testcase name='a'/>"
+        skipped = "<testcase name='s'><skipped/></testcase>"
+        for cases, code, works, summary in (
+            (good, 0, True, "1 of 1 tests passed."),
+            (good, 3, False, "1 of 1 tests passed."),
+            (good + skipped, 0, True, "1 of 2 tests passed. 1 skipped."),
+            (skipped, 0, False, "0 of 1 tests passed. 1 skipped."),
+            ("", 0, False, "0 of 0 tests passed."),
+            (good + "<testcase name='b'><error/></testcase>", 0, False, "1 of 2"),
+            (good + "<testcase name='z'/>" * 2, 0, True, "1 repeated names left out."),
+        ):
+            passed, receipt = self.report(cases, code)
+            self.assertEqual(passed, works, cases)
+            self.assertIn(summary, receipt["summary"])
+            self.assertNotIn("unfinished", receipt)
+        self.assertEqual(self.report(good)[1]["summary"], "1 of 1 tests passed.")
+
+    def test_the_old_source_runs_only_when_a_proof_needs_it(self):
+        for proofs, runs in (
+            ((), 1),
+            ((proof("tip"),), 1),
+            ((proof("comparison"),), 2),
+        ):
+            with patch.object(runner, "once", wraps=runner.once) as once:
+                self.run_check(*proofs)
+            self.assertEqual(once.call_count, runs)
+
+    def test_test_files_are_carried_only_onto_plain_paths(self):
+        def carry(base, head, path):
+            rule = {"run": ["/bin/cat", path]}
+            return runner.once(
+                *(self.c.tree, base, rule, None, path, [path], head, self.state)
+            )
+
+        def link(name, target):
+            (self.c.tree / name).symlink_to(target)
+            self.c.git("add", name)
+            self.c.git("commit", "-qm", "fix: exercise a link")
+            return self.c.git("rev-parse", "HEAD")
+
+        outside = self.c.root / "outside"
+        outside.mkdir()
+        self.c.git("switch", "-qc", "fix/tip")
+        (self.c.tree / "d").mkdir()
+        self.c.commit("d/t.py", "new")
+        tip = self.c.commit("t.py", "new")
+        self.assertEqual(carry(self.c.parent, tip, "d/t.py")["output"], "new")
+        linked = link("l.py", "t.py")
+        self.c.git("switch", "-qc", "fix/base", self.c.parent)
+        folder = link("d", outside)
+        onto = link("t.py", outside / "t.py")
+        for base, head, path in (
+            (self.c.parent, tip, "absent.py"),
+            (self.c.parent, linked, "l.py"),
+            (folder, tip, "d/t.py"),
+            (onto, tip, "t.py"),
+        ):
+            with self.assertRaisesRegex(ValueError, "cannot carry"):
+                carry(base, head, path)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_a_command_without_a_report(self):
+        rules = json.loads(json.dumps(RULES))
+        passed, receipt = self.run_check(rules=rules, name="always")
+        self.assertTrue(passed)
+        self.assertEqual(receipt["executed"], 1)
+        self.assertEqual(receipt["summary"], "The command succeeded. Rest in CI.")
+        rules["checks"]["always"]["run"] = ["/bin/sh", "-c", "echo why; exit 1"]
+        passed, receipt = self.run_check(rules=rules, name="always")
+        self.assertFalse(passed)
+        self.assertEqual(receipt["summary"], "The command failed. why Rest in CI.")
 
     def test_no_report_is_a_failure(self):
         rules = json.loads(json.dumps(RULES))
@@ -262,6 +354,85 @@ case("moved", lambda: denied(lambda: os.stat(open("installed").read())))
             plan(good, good)
         with self.assertRaises(ValueError):
             plan(good, exists=False)
+
+
+class Reading(unittest.TestCase):
+    """The report is written by branch code, so each odd shape has to be harmless."""
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.report = Path(temp.name) / "report.xml"
+
+    def read(self, body):
+        self.report.write_text(f"<r>{body}</r>")
+        return runner.results(self.report)
+
+    def test_each_outcome(self):
+        found, repeated = self.read(
+            "<testcase name='a'/><testcase classname='g' name='b'><skipped/></testcase>"
+            "<testcase name='c'><error message='boom'/></testcase>"
+            "<testcase name='d'><failure type='AssertionError'/></testcase>"
+            "<testcase name='e'><skipped/><failure type='AssertionError'/></testcase>"
+            "<testcase/><testcase name='z'/><testcase name='z'/>"
+        )
+        expected = {
+            "a": ("passed", ""),
+            "g > b": ("skipped", ""),
+            "c": ("crashed", "boom"),
+            "d": ("failed", "failed"),
+            "e": ("skipped", ""),
+            "": ("passed", ""),
+        }
+        self.assertEqual((found, repeated), (expected, 1))
+
+    def test_a_report_that_cannot_be_trusted_is_no_report(self):
+        self.assertIsNone(runner.results(self.report))
+        self.assertIsNone(self.read("<"))
+        for word in ("<!DOCTYPE r>", "<!ENTITY a 'b'>"):
+            self.assertIsNone(self.read(f"<![CDATA[{word}]]>"))
+        self.assertIsNotNone(self.read("<![CDATA[x]]>"))
+        with patch.object(runner, "REPORT_LIMIT", 5):
+            self.assertIsNone(runner.results(self.report))
+        link = self.report.with_name("link.xml")
+        link.symlink_to(self.report)
+        self.assertIsNone(runner.results(link))
+
+    def test_what_a_proof_shows(self):
+        def see(method, now=None, before=None, **base):
+            tip = {"tests": {"t": now} if now else {}}
+            base = base or {"tests": {"t": before} if before else {}}
+            return runner.observe(proof(method, "t"), tip, base, "tip", "old")
+
+        good, bad, skip = ("passed", ""), ("failed", "why"), ("skipped", "")
+        for method, now, before, head, detail in (
+            ("tip", good, None, "tip", "“t” passes."),
+            (
+                "comparison",
+                good,
+                good,
+                "tip",
+                "“t” passes. It passes on the old source too.",
+            ),
+            ("assertion-red", good, bad, "old", "“t” fails on the old source: why"),
+            ("tip", bad, None, "tip", "“t” failed: why"),
+        ):
+            seen, problem = see(method, now, before)
+            self.assertEqual((seen["head"], seen["detail"]), (head, detail))
+            self.assertIsNone(problem)
+        for method, now, before, reason in (
+            ("tip", skip, None, "“t” skipped"),
+            ("tip", None, None, "“t” missing"),
+            ("comparison", good, skip, "it skipped there"),
+            ("comparison", good, None, "it missing there"),
+            ("assertion-red", good, ("crashed", "x"), "it crashed there"),
+            ("assertion-red", good, good, "it passed there"),
+        ):
+            seen, problem = see(method, now, before)
+            self.assertIsNone(seen)
+            self.assertIn(reason, problem)
+        for method in ("comparison", "assertion-red"):
+            self.assertIn("no build", see(method, good, error="no build")[1])
 
 
 if __name__ == "__main__":
