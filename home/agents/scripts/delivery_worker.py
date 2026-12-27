@@ -119,12 +119,12 @@ class GitHub:
                 "PR text refused: " + reason["permissionDecisionReason"][:600]
             )
 
-    def push(self):
-        """CLAUDECODE=1 keeps the push gate on. The repository's own hooks are branch code."""
-        name = self.branch
+    def push(self, head):
+        """Push the checked commit, whatever the branch holds by now. CLAUDECODE=1 keeps
+        the push gate on. The repository's own hooks are branch code, so they stay off."""
         run(
             *("git", "-c", "core.hooksPath=/dev/null", "push", "origin"),
-            f"refs/heads/{name}:refs/heads/{name}",
+            f"{head}:refs/heads/{self.branch}",
             cwd=self.checkout,
             timeout=300,
             env=os.environ | {"CLAUDECODE": "1", "GIT_TERMINAL_PROMPT": "0"},
@@ -174,18 +174,32 @@ def readiness(rules, state):
         installed = None
     if installed != build or not (store / build / "record.json").is_file():
         return f"sdlc {build[:12]} is not the build installed in trinket-next's store"
-    for name, args in (
-        ("GitHub", ("gh", "auth", "token", "--hostname", "github.com")),
-        ("Codex", ("codex", "login", "status")),
+    for repository in rules["repositories"].values():
+        checks = [rule["run"] for rule in repository["checks"].values()]
+        for command in [*checks, repository.get("install")]:
+            if command and not shutil.which(command[0], path=check_runner.TOOLS):
+                return f"missing {command[0]}, which a check runs"
+    for problem, args in (
+        ("GitHub is signed out or out of reach", ("gh", "api", "user", "--silent")),
+        ("Codex is signed out", ("codex", "login", "status")),
     ):
         try:
             run(*args, timeout=20)
         except (OSError, subprocess.SubprocessError):
-            return f"{name} is signed out"
+            return problem
     room = state / "probe"
     room.mkdir(exist_ok=True)
     code, output = check_runner.contained(room.resolve(), ["/usr/bin/true"], room, 20)
     return None if code == 0 else "the check sandbox does not start: " + output[-200:]
+
+
+class Withdrawn(Exception):
+    """The assignment ended while this pass worked on it."""
+
+
+def asked(turn):
+    """When the person sent the prompt that `turn` names."""
+    return float(turn.split(":")[-2])
 
 
 class Worker:
@@ -211,8 +225,8 @@ class Worker:
             db.execute("""CREATE TABLE IF NOT EXISTS delivery_job(
                 ref TEXT PRIMARY KEY, turn TEXT NOT NULL, spec TEXT NOT NULL,
                 attention TEXT, outcome TEXT, withdrawn INTEGER NOT NULL DEFAULT 0,
-                rerun INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0,
-                retry_at REAL NOT NULL DEFAULT 0)""")
+                rerun TEXT, failures INTEGER NOT NULL DEFAULT 0,
+                retry_at REAL NOT NULL DEFAULT 0, withdrawn_at REAL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS delivery_request(
                 id TEXT PRIMARY KEY, accepted INTEGER NOT NULL, answer TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS delivery_receipt(
@@ -242,8 +256,11 @@ class Worker:
                     accepted, answer = True, self.answer(json.loads(file.read_text()))
                 except subprocess.SubprocessError as exc:
                     accepted, answer = False, "Refused: " + tail(exc)
-                except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
-                    accepted, answer = False, f"Refused: {e}"
+                except sqlite3.OperationalError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    # One bad file must not stop every other assignment.
+                    accepted, answer = False, f"Refused: {exc or type(exc).__name__}"
                 with write(self.host.path) as db:
                     db.execute(
                         "INSERT INTO delivery_request VALUES(?,?,?)",
@@ -252,11 +269,13 @@ class Worker:
             file.unlink()
 
     def answer(self, request):
-        client, session = request["client"], request["session"]
+        client, session, at = (request[k] for k in ("client", "session", "at"))
         now = time.time()
-        turn = deliver.latest_prompt(client, session, request["at"], self.state)
+        require(isinstance(client, str) and isinstance(session, str), "unknown chat")
+        require(type(at) in (int, float) and at <= now, "wrong request time")
+        turn = deliver.latest_prompt(client, session, at, self.state)
         require(turn, "no prompt from a person is on record for this chat")
-        require(float(turn.split(":")[-2]) > now - FRESH, "that prompt is a day old")
+        require(asked(turn) > now - FRESH, "that prompt is a day old")
         if request["action"] == "assign":
             return self.assign(request, turn, f"{client}:{session}")
         job = self.rows("SELECT * FROM delivery_job WHERE ref=?", request["ref"])
@@ -264,12 +283,15 @@ class Worker:
         ref = request["ref"]
         if request["action"] == "withdraw":
             self.host.cancel(ref)
-            self.set(ref, withdrawn=1, turn=turn)
+            self.set(ref, withdrawn=1, withdrawn_at=at, attention=None)
             return f"Withdrew {ref}. Its checkout is free."
         require(request["action"] == "retry", "unknown action")
         require(not job[0]["withdrawn"], "this assignment was withdrawn")
         require(job[0]["attention"], "this assignment is not waiting")
-        self.set(ref, attention=None, failures=0, retry_at=0, rerun=1)
+        # The retry covers the check that is interrupted now, and only its next run.
+        stuck = [c["id"] for c in self.host.checks(ref) if c["state"] == "running"]
+        rerun = stuck[0] if stuck else None
+        self.set(ref, attention=None, failures=0, retry_at=0, rerun=rerun)
         return f"{ref} will be tried again."
 
     def assign(self, request, turn, principal):
@@ -333,23 +355,26 @@ class Worker:
             ),
         )
         for job in self.rows(
-            """SELECT j.ref,j.spec,c.binding FROM delivery_job j JOIN claim c USING(ref)
+            """SELECT j.*,c.binding,c.phase FROM delivery_job j JOIN claim c USING(ref)
             WHERE j.withdrawn=0 AND c.phase!='cancelled'"""
         ):
             bound = json.loads(job["binding"]) | {"pr": None}
-            if bound == asdict(snapshot) and json.loads(job["spec"]) == spec:
+            again = job["attention"] and job["phase"] == "draft" and job["turn"] != turn
+            if (
+                bound == asdict(snapshot)
+                and json.loads(job["spec"]) == spec
+                and not again
+            ):
                 return f"Already assigned as {job['ref']}."
         self.make_room(snapshot, principal, turn, ref)
-        verdict = self.host.claim(grant, snapshot)
-        require(verdict in ("claimed", "resume"), f"claim refused: {verdict}")
-        # The change is committed, so this records the finished edit and opens its checks.
-        verdict = self.host.attempt(ref, principal, snapshot, "edit", host_allowed=True)
-        require(verdict == "admit", verdict)
+        # The job comes first: a claim without one could be neither resumed nor withdrawn.
         with write(self.host.path) as db:
             db.execute(
-                "INSERT INTO delivery_job(ref,turn,spec) VALUES(?,?,?)",
+                "INSERT OR REPLACE INTO delivery_job(ref,turn,spec) VALUES(?,?,?)",
                 (ref, turn, json.dumps(spec)),
             )
+        verdict = self.host.claim(grant, snapshot)
+        require(verdict in ("claimed", "resume"), f"claim refused: {verdict}")
         return f"Assigned {ref}. Its checks run next, then the draft is opened."
 
     def specification(self, request, rules, found, checkout):
@@ -413,19 +438,21 @@ class Worker:
     def make_room(self, snapshot, principal, turn, ref):
         """One author may correct an unpublished assignment. A withdrawn one needs new words."""
         for job in self.rows(
-            """SELECT j.*,c.authority,c.phase,c.binding FROM delivery_job j JOIN claim c USING(ref)
-            WHERE json_extract(c.binding,'$.checkout')=?""",
-            snapshot.checkout,
+            """SELECT j.*,c.authority,c.phase,c.binding FROM delivery_job j JOIN claim c USING(ref)"""
         ):
+            old = json.loads(job["binding"])
+            here = old["checkout"] == snapshot.checkout
+            same = old["repository"] == snapshot.repository and (
+                old["branch"] == snapshot.branch or old["head"] == snapshot.head
+            )
             if job["withdrawn"]:
                 require(
-                    job["turn"] != turn,
+                    not (here or same) or asked(turn) > job["withdrawn_at"],
                     "this work was withdrawn. Ask the person before assigning it again",
                 )
                 continue
-            if job["phase"] == "cancelled" or job["ref"] == ref:
+            if not here or job["phase"] == "cancelled" or job["ref"] == ref:
                 continue
-            old = json.loads(job["binding"])
             require(
                 job["phase"] == "draft"
                 and old["branch"] == snapshot.branch
@@ -456,7 +483,7 @@ class Worker:
             self.tell("Draft delivery is waiting", text)
 
     def hold(self, ref, reason):
-        self.set(ref, attention=reason, rerun=0)
+        self.set(ref, attention=reason, rerun=None)
         self.tell(f"{ref} waits for you", reason)
 
     def once(self):
@@ -494,24 +521,34 @@ class Worker:
             else:
                 delay = min(3600, 60 * 2**failures)
                 self.set(ref, failures=failures, retry_at=time.time() + delay)
+        except Withdrawn:
+            pass
         except (ValueError, KeyError, TypeError) as exc:
             self.hold(ref, str(exc) or type(exc).__name__)
 
     def claim(self, ref):
+        self.take_requests()
         row = self.rows("SELECT * FROM claim WHERE ref=?", ref)[0]
-        require(row["phase"] != "cancelled", "withdrawn")
+        if row["phase"] == "cancelled":
+            raise Withdrawn
         return row, json.loads(row["authority"]), Snapshot(**json.loads(row["binding"]))
 
     def advance(self, job):
         ref, spec = job["ref"], json.loads(job["spec"])
         _, grant, current = self.claim(ref)
         actor, base_branch = grant["principal"], grant["plan"]["base_branch"]
+        require(
+            grant["plan"]["build"] == self.rules["sdlc"],
+            "the approved sdlc build changed since this was assigned",
+        )
         self.settle_checks(job, spec, actor, current, base_branch)
         remote = self.github(
             current.checkout, current.repository, current.branch, base_branch
         )
         folder = self.state / "drafts" / ref
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # The lock is held, so this half-written handoff belongs to a pass that died.
+        (folder / "pr.partial").unlink(missing_ok=True)
         end = time.time() + PASS_SECONDS
         offered = False
         while time.time() < end:
@@ -531,7 +568,7 @@ class Worker:
                 and packet["status"] == "prepared"
                 and claim["phase"] == "draft"
             ):
-                self.offer(remote, packet, folder)
+                self.offer(remote, packet, folder, current)
                 offered = True
             following = stages.wake(
                 self.host,
@@ -551,18 +588,31 @@ class Worker:
 
     def settle_checks(self, job, spec, actor, current, base_branch):
         ref = job["ref"]
+        approved = self.rules["repositories"].get(current.repository, {})
+        if any(check["state"] == "waiting" for check in self.host.checks(ref)):
+            # The change is committed. This records the edit and opens every check.
+            verdict = self.host.attempt(ref, actor, current, "edit", host_allowed=True)
+            require(verdict == "admit", verdict)
         for check in self.host.checks(ref):
             if check["state"] in ("passed", "failed"):
                 continue
+            self.claim(ref)
             key = check["id"]
             saved = self.rows("SELECT * FROM delivery_receipt WHERE id=?", key)
             if not saved:
                 found = revision(current, base_branch)
+                entry = spec["checks"][check["name"]]
+                require(
+                    entry["rule"] in approved.get("checks", {}).values()
+                    and spec["install"] == approved.get("install"),
+                    f"“{check['name']}” is no longer an approved check",
+                )
                 if check["state"] == "running":
                     require(
-                        job["rerun"],
+                        job["rerun"] == key,
                         f"the check “{check['name']}” was interrupted. Retry to run it again",
                     )
+                    self.set(ref, rerun=None)
                 else:
                     verdict = self.host.attempt(
                         *(ref, actor, current, "test-repair"),
@@ -573,10 +623,14 @@ class Worker:
                 passed, receipt = self.check(
                     current.checkout,
                     found,
-                    spec["checks"][check["name"]],
+                    entry,
                     spec["install"],
                     key,
                     self.state,
+                )
+                require(
+                    not receipt.get("unfinished"),
+                    f"the check “{check['name']}” could not run. {receipt['summary']}",
                 )
                 with write(self.host.path) as db:
                     db.execute(
@@ -591,18 +645,24 @@ class Worker:
             )
             require(verdict in ("recorded", "already recorded"), verdict)
 
-    def offer(self, remote, packet, folder):
+    def offer(self, remote, packet, folder, current):
         """Everything that can be refused happens before the single publication is spent."""
-        base = packet["revision"]["base"]
-        require(
-            remote.base() == base, "the parent moved on GitHub since the checks ran"
-        )
+        checked = packet["revision"]
         require(remote.read() is None, "this branch already has a PR")
         file = folder / "offer.md"
         file.write_bytes(packet["body"].encode())
         remote.check_text(packet["draft"]["title"], file)
+        # The text check is slow, so the last look at both ends comes after it.
+        require(
+            revision(current, checked["baseBranch"]) == checked,
+            "the branch changed since the checks ran",
+        )
+        require(
+            remote.base() == checked["base"],
+            "the parent moved on GitHub since the checks ran",
+        )
         try:
-            remote.push()
+            remote.push(checked["head"])
         except subprocess.CalledProcessError as exc:
             raise ValueError("push refused: " + tail(exc)) from exc
 

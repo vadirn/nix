@@ -30,7 +30,9 @@ KEEP = 30 * 86400
 # Both clients also send these through the prompt hook. No person wrote them.
 AGENTS = re.compile(
     r"<(relay|wake|task-notification|project_claude_message|cross-session-message"
-    r"|side-sessions-event|ci-monitor-event)\b"
+    r"|side-sessions-event|ci-monitor-event|teammate-message)\b"
+    r"|\[SYSTEM NOTIFICATION|<<autonomous-loop|Continue from where you left off\."
+    r"|Another Claude session sent a message"
     r"|This is an app-generated request|\[Artifact comment sent to Claude\]"
     r"|(Task|Background) \(from the session that started this one\)"
     r"|This session is being continued from a previous conversation"

@@ -40,12 +40,14 @@ PROFILE = """(version 1)
   (subpath "/sbin") (subpath "/Library/Developer") (subpath "/Library/Apple")
   (literal "/Library/Preferences/com.apple.dt.Xcode.plist")
   (subpath "/Applications/Xcode.app") (subpath "/opt/homebrew") (subpath "/nix/store") (subpath "/private/var/db/timezone")
-  (subpath "/private/var/db/dyld") (subpath "/dev") (subpath (param "ROOM")))
+  (subpath "/private/var/db/dyld") (subpath (param "ROOM")) (subpath "/dev/fd")
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom"))
 (allow file-write* (subpath (param "ROOM")) (literal "/dev/null"))
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))
 """
-ONLINE = """(allow network*)
-(allow mach-lookup)
+ONLINE = """(allow network-outbound (remote tcp "*:443") (literal "/private/var/run/mDNSResponder"))
+(deny network-outbound (remote ip "localhost:*"))
+(allow mach-lookup (global-name "com.apple.SystemConfiguration.configd"))
 (allow file-read* (subpath "/private/etc") (subpath (param "CACHE")))
 (allow file-write* (subpath (param "CACHE")))
 """
@@ -171,7 +173,8 @@ def command_for(rule, file, report):
 def once(checkout, revision, rule, install, file, carry, head, state):
     """One run on one revision. `carry` brings the tip's test files to the old source."""
     with TemporaryDirectory(dir=state, prefix="run.") as folder:
-        room = Path(folder).resolve()
+        room = Path(folder).resolve() / "install"
+        room.mkdir()
         tree = room / "tree"
         copy(checkout, revision, tree)
         if revision != head:
@@ -193,10 +196,12 @@ def once(checkout, revision, rule, install, file, carry, head, state):
             cache = state / "cache"
             cache.mkdir(exist_ok=True)
             code, output = contained(room, install, tree, 600, cache=cache.resolve())
-            if code:
-                return {"error": "Dependencies did not install. " + output[-300:]}
-            if code is None:
-                return {"error": "Installing dependencies ran out of time."}
+            require(code is not None, "Installing dependencies ran out of time")
+            require(code == 0, "Dependencies did not install. " + output[-300:])
+            # A process the install left behind keeps the network. Out of its reach now.
+            room = room.with_name("check")
+            room.mkdir()
+            tree = tree.rename(room / "tree")
         report = room / "report.xml"
         code, output = contained(
             room, command_for(rule, file, report), tree, rule.get("seconds", 600)
@@ -247,12 +252,13 @@ def observe(proof, tip, base, head, merge_base):
 
 
 def run(checkout, revision, entry, install, key, state):
-    """Return (passed, receipt). A failure to run is a failed receipt, never a missing one."""
+    """Return (passed, receipt). `unfinished` marks a run that says nothing about the change."""
     head, merge_base = revision["head"], revision["mergeBase"]
     rule, file, proofs = entry["rule"], entry.get("file"), entry.get("proofs", [])
     carry = [file, *entry.get("carry", [])] if file else []
     args = (rule, install, file, carry, head, state)
     started = time.time()
+    unfinished = False
     try:
         tip = once(checkout, head, *args)
         base = (
@@ -262,6 +268,7 @@ def run(checkout, revision, entry, install, key, state):
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         tip, base = {"error": f"The runner failed: {type(exc).__name__}. {exc}"}, None
+        unfinished = True
     notes, seen = [], []
     executed = 0
     passed = "error" not in tip and tip["code"] == 0
@@ -296,6 +303,7 @@ def run(checkout, revision, entry, install, key, state):
         "command": command_for(rule, file, "report.xml"),
         "seconds": round(time.time() - started, 1),
         "proof": seen,
+        **({"unfinished": True} if unfinished else {}),
     }
 
 

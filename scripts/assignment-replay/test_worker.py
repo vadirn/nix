@@ -6,6 +6,8 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "home/agents/scripts"))
@@ -57,10 +59,11 @@ class GitHub:
         if self.refuse_text:
             raise ValueError("PR text refused: " + self.refuse_text)
 
-    def push(self):
+    def push(self, head):
         if self.refuse_push:
             raise subprocess.CalledProcessError(1, "git", stderr=self.refuse_push)
         self.pushed += 1
+        self.head = head
 
     def publish(self, title, file):
         self.created += 1
@@ -97,7 +100,8 @@ class Work(unittest.TestCase):
         self.github = GitHub(self)
         self.told, self.checked, self.reviews = [], [], []
         self.problem, self.check_passes, self.die = None, True, False
-        self.blocked = False
+        self.blocked = self.unfinished = False
+        self.during, self.rules = None, RULES
         self.person("please open a draft")
 
     def person(self, text, session="s", client="claude"):
@@ -108,9 +112,14 @@ class Work(unittest.TestCase):
 
     def check(self, checkout, revision, entry, install, key, state):
         self.checked.append(key)
+        if self.during:
+            self.during()
         if self.die:
             raise KeyboardInterrupt
-        return self.check_passes, {"id": key, "summary": "ran", "status": "passed"}
+        receipt = {"id": key, "summary": "ran", "status": "passed"}
+        if self.unfinished:
+            return False, receipt | {"summary": "no network", "unfinished": True}
+        return self.check_passes, receipt
 
     def invoke(self, op, *args, body=None):
         answer = self.engine.invoke(op, *args, body=body)
@@ -132,7 +141,7 @@ class Work(unittest.TestCase):
         """A new process each time: only the database and the inbox survive."""
         worker.Worker(
             Host(self.path),
-            RULES,
+            self.rules,
             state=self.state,
             inbox=self.inbox,
             github=self.github,
@@ -202,6 +211,7 @@ class Work(unittest.TestCase):
         self.assertIn("The draft is open and reviewed", job["outcome"])
         self.assertIsNone(job["attention"])
         self.assertEqual((self.github.created, self.github.pushed), (1, 1))
+        self.assertEqual(self.github.head, self.c.head)
         self.assertEqual(self.reviews, [self.c.head])
         self.assertEqual(len(self.checked), 2)
         self.assertEqual(len(self.engine.jobs), 3)
@@ -262,13 +272,39 @@ class Work(unittest.TestCase):
                 {"draft": prep.DRAFT | {"parts": [part | {"files": ["README"]}]}},
                 "does not touch",
             ),
-            ({"action": "merge"}, "Refused"),
+            ({"base_branch": 5}, "Refused"),
+            ({"conditions": [{"text": "a", "kind": "fix"}] * 2}, "each condition once"),
+            (
+                {"conditions": [{"text": "a", "kind": "fix", "extra": ["full"]}]},
+                "extra evidence",
+            ),
+            ({"draft": prep.DRAFT | {"description": " "}}, "fill the description"),
+            ({"draft": prep.DRAFT | {"description": 5}}, "fill the description"),
+            ({"draft": prep.DRAFT | {"parts": []}}, "write the guide"),
+            ({"draft": prep.DRAFT | {"parts": [part | {"files": []}]}}, "not touch"),
+            ({"draft": prep.DRAFT | {"parts": [part | {"check": "a\nb"}]}}, "single"),
+            ({"tests": "all"}, "must be a list"),
+            ({"action": "merge", "ref": "none"}, "unknown assignment"),
+            ({"client": ["claude"]}, "unknown chat"),
+            ({"session": ["s"]}, "unknown chat"),
+            ({"at": "yesterday"}, "wrong request time"),
+            ({"at": True}, "wrong request time"),
+            ({"at": time.time() + 3600}, "wrong request time"),
         ):
             answer = self.ask(**changes)
             self.assertFalse(answer["accepted"], changes)
             self.assertIn(reason, answer["answer"])
         (self.inbox / "broken.json").write_text("{")
+        (self.inbox / "deep.json").write_text("[" * 200_000)
+        (self.inbox / "huge.json").write_text(" " * 1_000_001 + "{}")
+        good = self.c.root / "elsewhere.json"
+        good.write_text(json.dumps(self.request()))
+        (self.inbox / "link.json").symlink_to(good)
         self.go()
+        answers = self.rows("SELECT accepted,answer FROM delivery_request")
+        self.assertFalse(any(row["accepted"] for row in answers))
+        self.assertTrue(any("too large" in row["answer"] for row in answers))
+        self.assertTrue(any("not a request file" in row["answer"] for row in answers))
         self.assertEqual(list(self.inbox.iterdir()), [])
         self.assertEqual((self.claims(), self.checked), ([], []))
 
@@ -281,7 +317,21 @@ class Work(unittest.TestCase):
         (self.c.tree / "stray").unlink()
         self.c.git("remote", "set-url", "origin", "https://github.com/demo/other")
         self.assertIn("no approved checks", self.ask()["answer"])
+        self.c.git("remote", "set-url", "origin", "https://example.org/demo/app")
+        self.assertIn("not a GitHub repository", self.ask()["answer"])
         self.assertEqual(self.claims(), [])
+
+    def test_only_a_feature_branch_with_new_work(self):
+        self.c.git("switch", "-q", "main")
+        self.assertIn("feature branch", self.ask()["answer"])
+        self.c.git("switch", "-q", "--detach", self.c.head)
+        self.assertIn("feature branch", self.ask()["answer"])
+        self.c.git("switch", "-qc", "fix/nothing", self.c.parent)
+        self.assertIn("nothing to deliver", self.ask()["answer"])
+        self.c.git("switch", "-q", "fix/input")
+        self.c.git("commit", "-q", "--allow-empty", "-m", "fix: change nothing")
+        self.assertTrue(self.ask(work=None)["accepted"])
+        self.assertTrue(self.job()["ref"].startswith("input-"))
 
     # Interruptions
 
@@ -362,7 +412,133 @@ class Work(unittest.TestCase):
         self.assertIn("offline", self.job()["attention"])
         self.assertEqual(self.github.created, 0)
 
+    def test_one_retry_covers_one_interruption(self):
+        self.die = True
+        with self.assertRaises(KeyboardInterrupt):
+            self.ask()
+        self.go()
+        retry = {**self.request(action="retry"), "ref": self.job()["ref"]}
+        with self.assertRaises(KeyboardInterrupt):
+            self.ask(retry)
+        self.assertEqual(len(self.checked), 2)
+        for _ in range(3):
+            self.go()
+        self.assertEqual(len(self.checked), 2)
+        self.assertIn("was interrupted", self.job()["attention"])
+
+    def test_a_retry_for_another_reason_covers_no_interruption(self):
+        self.problem = "later"
+        self.ask()
+        self.problem = None
+        (self.c.tree / "stray").write_text("x")
+        self.go()
+        self.assertIn("working tree", self.job()["attention"])
+        (self.c.tree / "stray").unlink()
+        self.die = True
+        with self.assertRaises(KeyboardInterrupt):
+            self.ask({**self.request(action="retry"), "ref": self.job()["ref"]})
+        self.go()
+        self.assertEqual(len(self.checked), 1)
+        self.assertIn("was interrupted", self.job()["attention"])
+
+    def test_a_check_that_could_not_run_can_be_retried(self):
+        self.unfinished = True
+        self.ask()
+        self.assertIn("could not run. no network", self.job()["attention"])
+        self.assertEqual(self.rows("SELECT * FROM delivery_receipt"), [])
+        self.unfinished = False
+        self.ask({**self.request(action="retry"), "ref": self.job()["ref"]})
+        self.assertEqual(self.github.created, 1)
+
+    def test_a_failed_check_runs_again_only_for_a_new_prompt(self):
+        self.check_passes = False
+        self.blocked = True
+        self.ask()
+        first = self.job()
+        self.assertEqual(self.github.created, 0)
+        self.check_passes, self.blocked = True, False
+        self.assertIn("Already assigned", self.ask()["answer"])
+        self.person("try that again")
+        self.assertIn("Assigned", self.ask()["answer"])
+        self.assertNotEqual(self.job()["ref"], first["ref"])
+        self.assertEqual(self.github.created, 1)
+
+    def test_a_pass_that_died_while_assigning_leaves_nothing_stuck(self):
+        self.problem = "later"
+        real = Host.claim
+
+        def claim(*args):
+            real(*args)
+            raise KeyboardInterrupt
+
+        Host.claim = claim
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                self.ask()
+        finally:
+            Host.claim = real
+        ref = self.job()["ref"]
+        self.assertEqual(self.claims()[0]["ref"], ref)
+        answer = self.ask({**self.request(action="withdraw"), "ref": ref})
+        self.assertTrue(answer["accepted"])
+        self.person("open it after all")
+        self.problem = None
+        self.assertTrue(self.ask()["accepted"])
+        self.assertEqual(self.github.created, 1)
+
+    def test_a_half_written_handoff_does_not_block_the_next_pass(self):
+        self.problem = "later"
+        self.ask()
+        self.problem = None
+        folder = self.state / "drafts" / self.job()["ref"]
+        folder.mkdir(parents=True)
+        (folder / "pr.partial").write_text("half")
+        self.go()
+        self.assertEqual((self.github.pushed, self.github.created), (1, 1))
+
     # Refusals
+
+    def test_a_commit_made_after_the_checks_is_never_pushed(self):
+        self.github.refuse_text = "too long"
+        self.ask()
+        self.github.refuse_text = None
+        self.c.commit("secret.txt", "x")
+        self.ask({**self.request(action="retry"), "ref": self.job()["ref"]})
+        self.assertIn("stale", self.job()["attention"])
+        self.assertEqual((self.github.pushed, self.github.created), (0, 0))
+
+    def test_the_last_look_comes_after_the_text_check(self):
+        real = self.github.check_text
+        for change, reason in (
+            (lambda: setattr(self.github, "tip", "f" * 40), "parent moved"),
+            (lambda: self.c.commit("late", "x"), "late"),
+        ):
+            with self.subTest(reason):
+                self.setUp()
+                self.github.check_text = lambda *a, change=change: change()
+                self.ask()
+                self.assertTrue(self.job()["attention"])
+                self.assertEqual((self.github.pushed, self.github.created), (0, 0))
+        self.github.check_text = real
+
+    def test_a_rule_taken_back_stops_the_check(self):
+        rule = RULES["repositories"]["demo/app"]
+        for rules, reason in (
+            ({"sdlc": prep.BUILD, "repositories": {}}, "no longer an approved check"),
+            (
+                RULES | {"repositories": {"demo/app": rule | {"install": ["x"]}}},
+                "no longer an approved check",
+            ),
+            (RULES | {"sdlc": "b" * 64}, "sdlc build changed"),
+        ):
+            with self.subTest(reason):
+                self.setUp()
+                self.problem = "later"
+                self.ask()
+                self.problem, self.rules = None, rules
+                self.go()
+                self.assertIn(reason, self.job()["attention"])
+                self.assertEqual((self.checked, self.engine.jobs), ([], {}))
 
     def test_refused_text_or_push_publishes_nothing(self):
         self.github.refuse_text = "too long"
@@ -423,6 +599,45 @@ class Work(unittest.TestCase):
         self.assertTrue(self.ask()["accepted"])
         self.assertEqual(self.github.created, 1)
 
+    def test_a_withdrawal_stops_the_running_pass(self):
+        def withdraw():
+            self.during = None
+            body = {**self.request(action="withdraw"), "ref": self.job()["ref"]}
+            (self.inbox / "stop.json").write_text(json.dumps(body))
+
+        self.during = withdraw
+        self.ask()
+        self.assertEqual(len(self.checked), 1)
+        self.assertEqual((self.github.pushed, self.github.created), (0, 0))
+        self.assertIsNone(self.job()["attention"])
+        self.assertEqual(self.claims()[0]["phase"], "cancelled")
+
+    def test_an_older_prompt_cannot_bring_withdrawn_work_back(self):
+        self.problem = "later"
+        self.person("something else", "t")
+        self.ask()
+        self.ask({**self.request(action="withdraw"), "ref": self.job()["ref"]})
+        other = self.c.root / "second"
+        self.c.git("worktree", "add", "-q", "-b", "fix/copy", str(other), self.c.head)
+        for changes in (
+            {"session": "t"},
+            {"exclusions": ["other"]},
+            {"checkout": str(other), "exclusions": ["other"]},
+        ):
+            self.assertIn("withdrawn", self.ask(**changes)["answer"], changes)
+        self.person("open it after all", "t")
+        self.assertTrue(self.ask(session="t")["accepted"])
+
+    def test_retry_needs_a_waiting_assignment(self):
+        self.problem = "later"
+        self.ask()
+        retry = {**self.request(action="retry"), "ref": self.job()["ref"]}
+        self.assertIn("not waiting", self.ask(retry)["answer"])
+        self.assertIn("unknown", self.ask({**retry, "ref": "none"})["answer"])
+        self.assertIn(
+            "unknown action", self.ask({**retry, "action": "merge"})["answer"]
+        )
+
     def test_another_chat_cannot_take_the_checkout(self):
         self.problem = "later"
         self.ask()
@@ -440,8 +655,22 @@ class Work(unittest.TestCase):
     def test_bloody_prs_shows_why_an_open_draft_waits(self):
         self.ask()
         with write(self.path) as db:
-            db.execute("UPDATE delivery_job SET attention='the base moved'")
-            self.assertIn("the base moved", next(draft_rows(db))["gaps"])
+            self.assertEqual(next(draft_rows(db))["gaps"], [])
+            for change, gap in (
+                ("outcome=NULL,failures=2", "a step failed and will be tried again"),
+                ("attention='the base moved'", "the base moved"),
+                ("withdrawn=1", None),
+                ("withdrawn=0,outcome='done'", None),
+            ):
+                db.execute("UPDATE delivery_job SET " + change)
+                self.assertEqual(next(draft_rows(db))["gaps"], [gap] if gap else [])
+            db.execute("UPDATE delivery_job SET outcome=NULL,attention=NULL")
+            db.execute("DELETE FROM delivery_worker")
+            db.execute("INSERT INTO delivery_worker VALUES('Codex is signed out')")
+            self.assertEqual(next(draft_rows(db))["gaps"], ["Codex is signed out"])
+            for table in ("delivery_job", "delivery_worker"):
+                db.execute(f"DROP TABLE {table}")
+            self.assertEqual(next(draft_rows(db))["gaps"], [])
 
 
 class Commands(unittest.TestCase):
@@ -484,11 +713,88 @@ class Commands(unittest.TestCase):
 
     def test_the_push_keeps_its_gate_and_names_one_branch(self):
         self.answers = [""]
-        self.github.push()
+        self.github.push("a" * 40)
         args, options = self.calls[0]
-        self.assertEqual(args[-1], "refs/heads/fix/input:refs/heads/fix/input")
+        self.assertEqual(args[-1], "a" * 40 + ":refs/heads/fix/input")
+        self.assertIn("core.hooksPath=/dev/null", args)
         self.assertEqual(options["env"]["CLAUDECODE"], "1")
         self.assertFalse([a for a in args if "force" in a or a == "--no-verify"])
+
+    def test_the_only_pr_command_opens_a_draft(self):
+        command = self.github.create("t", Path("f"))
+        self.assertEqual(command[:3], ["gh", "pr", "create"])
+        self.assertIn("--draft", command)
+
+    def test_a_new_pr_is_looked_up_until_github_lists_it(self):
+        self.addCleanup(setattr, worker.time, "sleep", time.sleep)
+        waits = []
+        worker.time.sleep = waits.append
+        own = json.dumps([{"number": 1, "isCrossRepository": False}])
+        self.answers = ["", "[]", own]
+        self.github.publish("t", Path("f"))
+        self.assertEqual((len(self.calls), len(waits)), (3, 1))
+        self.assertIn("--state", self.calls[1][0])
+        self.assertIn("all", self.calls[1][0])
+        self.answers = [json.dumps({"number": 9})]
+        self.assertEqual(self.github.read(9), {"number": 9})
+
+
+class Readiness(unittest.TestCase):
+    """The real look before a pass, with a tool folder and a home of its own."""
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name).resolve()
+        self.bin, self.state = self.home / "bin", self.home / "state"
+        self.state.mkdir()
+        self.bin.mkdir()
+        for tool in worker.TOOLS:
+            self.tool(tool)
+        self.store = self.home / "Library/Application Support/Solo/packages/sdlc"
+        (self.store / prep.BUILD).mkdir(parents=True)
+        (self.store / "current").write_text(prep.BUILD + "\n")
+        (self.store / prep.BUILD / "record.json").write_text("{}")
+        changed = patch.dict("os.environ", HOME=str(self.home), PATH=str(self.bin))
+        changed.start()
+        self.addCleanup(changed.stop)
+
+    def tool(self, name, script="exit 0"):
+        (self.bin / name).write_text("#!/bin/sh\n" + script + "\n")
+        (self.bin / name).chmod(0o755)
+
+    def look(self, run="/usr/bin/true", **extra):
+        rules = {"checks": {"a": {"run": [run]}}} | extra
+        return worker.readiness(
+            {"sdlc": prep.BUILD, "repositories": {"demo/app": rules}}, self.state
+        )
+
+    def test_ready(self):
+        self.assertIsNone(self.look(install=["/usr/bin/true"]))
+
+    def test_each_missing_thing_is_named(self):
+        self.assertIn("missing no-such-tool", self.look("no-such-tool"))
+        self.assertIn("missing no-such-tool", self.look(install=["no-such-tool"]))
+        self.tool("codex", "exit 1")
+        self.assertEqual(self.look(), "Codex is signed out")
+        self.tool("gh", '[ "$1" = auth ]')
+        self.assertIn("GitHub is signed out", self.look())
+        self.tool("gh")
+        self.tool("codex")
+        (self.bin / "gh").unlink()
+        self.assertEqual(self.look(), "missing gh")
+        self.tool("gh")
+        (self.store / prep.BUILD / "record.json").unlink()
+        self.assertIn("is not the build installed", self.look())
+        (self.store / prep.BUILD / "record.json").write_text("{}")
+        (self.store / "current").write_text("b" * 64)
+        self.assertIn("is not the build installed", self.look())
+        (self.store / "current").unlink()
+        self.assertIn("is not the build installed", self.look())
+
+    def test_a_sandbox_that_does_not_start(self):
+        with patch.object(worker.check_runner, "contained", lambda *a: (71, "denied")):
+            self.assertIn("sandbox does not start: denied", self.look())
 
 
 if __name__ == "__main__":

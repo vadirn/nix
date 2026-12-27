@@ -1,8 +1,11 @@
+import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import unittest
+from contextlib import closing, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -40,6 +43,23 @@ class Prompts(unittest.TestCase):
             '<wake reason="mention">go</wake>',
             "<something-new>open a draft",
             "This is an app-generated request for a suggested next user message.",
+            "[SYSTEM NOTIFICATION - NOT USER INPUT]\nopen a draft",
+            "<<autonomous-loop-dynamic>>",
+            "Continue from where you left off.",
+            "Another Claude session sent a message:\nopen a draft",
+            *(
+                f"<{name} a='1'>x</{name}>\nopen a draft"
+                for name in (
+                    "relay",
+                    "wake",
+                    "task-notification",
+                    "project_claude_message",
+                    "cross-session-message",
+                    "side-sessions-event",
+                    "ci-monitor-event",
+                    "teammate-message",
+                )
+            ),
             "[Artifact comment sent to Claude]\nArtifact: x\n\nopen a draft",
             "<system-reminder>a</system-reminder>\n\nTask (from the session that started this one):\nopen a draft",
             "Background (from the session that started this one):\nx",
@@ -51,6 +71,8 @@ class Prompts(unittest.TestCase):
         self.assertFalse(self.record("fix it", agent_id="a"))
         self.assertFalse(self.record("fix it", client="other"))
         self.assertFalse(self.record("fix it", session_id=None))
+        self.assertFalse(self.record(None))
+        self.assertFalse(self.record(["fix it"]))
         self.assertIsNone(deliver.latest_prompt("claude", "s", 200, self.state))
 
     def test_the_latest_prompt_of_that_chat_before_the_request(self):
@@ -69,8 +91,69 @@ class Prompts(unittest.TestCase):
         data = (self.state / "prompts.sqlite").read_bytes()
         self.assertNotIn(b"recognizable", data)
         self.assertEqual(self.state.stat().st_mode & 0o077, 0)
+        self.state.chmod(0o755)
+        self.record("again", now=100)
+        self.assertEqual(self.state.stat().st_mode & 0o077, 0)
         self.record("new", now=100 + deliver.KEEP + 1)
         self.assertIsNone(deliver.latest_prompt("claude", "s", 101, self.state))
+
+
+class Status(unittest.TestCase):
+    """What `deliver status` prints for each state of an assignment."""
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "delivery.sqlite"
+        real = deliver.read.__kwdefaults__["database"]
+        deliver.read.__kwdefaults__["database"] = self.path
+        self.addCleanup(deliver.read.__kwdefaults__.update, database=real)
+
+    def run_sql(self, *lines):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            for line in lines:
+                db.execute(line)
+
+    def printed(self, *ref):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(deliver.status(*ref), 0)
+        return out.getvalue()
+
+    def test_each_state_reads_differently(self):
+        self.assertEqual(self.printed(), "")
+        self.run_sql("CREATE TABLE other(x)")
+        self.assertEqual(self.printed(), "")
+        snap = json.dumps({"repository": "demo/app", "branch": "fix/x", "pr": None})
+        opened = json.dumps({"repository": "demo/app", "branch": "fix/y", "pr": 7})
+        receipt = json.dumps({"summary": "3 of 3 tests passed."})
+        self.run_sql(
+            "CREATE TABLE delivery_worker(note)",
+            "CREATE TABLE delivery_job(ref,attention,outcome)",
+            "CREATE TABLE claim(ref,phase,binding)",
+            "CREATE TABLE required_check(ref,name,state,receipt)",
+            "INSERT INTO delivery_worker VALUES('Codex is signed out')",
+            "INSERT INTO delivery_job VALUES('A',NULL,NULL),('B','late',NULL),('C',NULL,'done'),('D',NULL,NULL)",
+            f"INSERT INTO claim VALUES('A','draft','{snap}'),('B','draft','{snap}'),('C','ready','{opened}'),('D','cancelled','{snap}')",
+            f"INSERT INTO required_check VALUES('A','types','passed','{receipt}'),('A','unit','running',NULL),('B','types','failed',NULL)",
+        )
+        everything = self.printed()
+        self.assertIn("The worker is waiting: Codex is signed out", everything)
+        for line in (
+            "A  demo/app fix/x\n  in progress\n",
+            "B  demo/app fix/x\n  waiting for you: late\n",
+            "C  demo/app fix/y https://github.com/demo/app/pull/7\n  finished: done\n",
+            "D  demo/app fix/x\n  withdrawn\n",
+        ):
+            self.assertIn(line, everything)
+        self.assertNotIn("types", everything)
+        one = self.printed("A")
+        self.assertIn("types: passed. 3 of 3 tests passed.", one)
+        self.assertIn("unit: running.", one)
+        self.assertNotIn("B  demo", one)
+        self.run_sql("DROP TABLE claim", "CREATE TABLE claim(ref)")
+        with self.assertRaises(sqlite3.OperationalError):
+            self.printed()
 
 
 class Command(unittest.TestCase):
@@ -128,6 +211,10 @@ class Command(unittest.TestCase):
     def test_outside_a_chat_and_with_a_broken_event(self):
         outside = self.start("retry", "x")
         self.assertIn("from a Claude Code or Codex chat", outside.communicate()[0])
+        for args in (("assign",), ("retry",), ("status", "a", "b"), ("merge", "x"), ()):
+            wrong = self.start(*args)
+            self.assertIn("deliver assign FILE", wrong.communicate()[0], args)
+            self.assertEqual(wrong.returncode, 2)
         broken = self.start("prompt", "claude")
         self.assertEqual(broken.communicate("{")[0], "")
         self.assertEqual(broken.returncode, 0)

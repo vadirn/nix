@@ -1,6 +1,7 @@
 """Real runs in the macOS sandbox, on a fixture whose test writes its own JUnit report."""
 
 import json
+import os
 import shutil
 import socket
 import sys
@@ -66,12 +67,12 @@ class Runner(unittest.TestCase):
         self.state = self.c.root / "a state folder"
         self.state.mkdir()
 
-    def run_check(self, *proofs, rules=RULES, name="suite check_name.py"):
+    def run_check(self, *proofs, rules=RULES, name="suite check_name.py", install=None):
         tests = [{"check": "suite", "file": "check_name.py", "proofs": list(proofs)}]
         entry = runner.plan(rules, tests, lambda p: True)[name]
         revision = {"head": self.head, "mergeBase": self.c.parent}
-        result = runner.run(self.c.tree, revision, entry, None, "id", self.state)
-        self.assertEqual(list(self.state.iterdir()), [])
+        result = runner.run(self.c.tree, revision, entry, install, "id", self.state)
+        self.assertEqual([p.name for p in self.state.glob("run.*")], [])
         return result
 
     def test_a_fix_fails_before_and_passes_after(self):
@@ -130,6 +131,11 @@ class Runner(unittest.TestCase):
         self.addCleanup(listener.close)
         port = listener.getsockname()[1]
         socket.create_connection(("127.0.0.1", port), 3).close()
+        ours, theirs = os.openpty()
+        self.addCleanup(os.close, ours)
+        self.addCleanup(os.close, theirs)
+        terminal = os.ttyname(theirs)
+        open(terminal).close()
         self.head = self.c.commit(
             "extra.py",
             f"""
@@ -137,18 +143,30 @@ case("read", lambda: denied(lambda: open({str(secret)!r}).read()))
 case("home", lambda: denied(lambda: os.listdir({str(Path.home())!r})))
 case("write", lambda: denied(lambda: open({str(self.c.tree / "made")!r}, "w")))
 case("network", lambda: denied(lambda: socket.create_connection(("127.0.0.1", {port}), 3)))
+case("terminals", lambda: denied(lambda: open({terminal!r}).close()))
 case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "SECRET" not in os.environ else None))
 """,
         )
         passed, receipt = self.run_check()
         self.assertTrue(passed, receipt["summary"])
-        self.assertEqual(receipt["executed"], 7)
+        self.assertEqual(receipt["executed"], 8)
         self.assertFalse((self.c.tree / "made").exists())
 
-    def test_an_install_has_the_network_but_not_the_home_folder(self):
+    def test_an_install_reaches_nothing_on_this_mac(self):
         listener = socket.create_server(("127.0.0.1", 0))
         self.addCleanup(listener.close)
         port = listener.getsockname()[1]
+        local = self.c.root / "s"
+        service = socket.socket(socket.AF_UNIX)
+        self.addCleanup(service.close)
+        service.bind(str(local))
+        service.listen()
+        for family, address in (
+            (socket.AF_INET, ("127.0.0.1", port)),
+            (socket.AF_UNIX, str(local)),
+        ):
+            with socket.socket(family) as reachable:
+                reachable.connect(address)
         room = self.state.resolve()
         cache = room / "cache"
         cache.mkdir()
@@ -156,7 +174,12 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
         for code, works in (
             (
                 f"import socket; socket.create_connection(('127.0.0.1', {port}), 3)",
-                True,
+                False,
+            ),
+            (
+                "import socket; s = socket.socket(socket.AF_UNIX); "
+                f"s.connect({str(local)!r})",
+                False,
             ),
             (f"open({str(cache / 'x')!r}, 'w')", True),
             (f"import os; os.listdir({str(Path.home())!r})", False),
@@ -181,6 +204,25 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
         )
         self.assertEqual(left.stdout, b"")
 
+    def test_the_check_runs_out_of_the_installs_reach(self):
+        self.head = self.c.commit(
+            "extra.py",
+            """
+case("installed", lambda: open("installed").close())
+case("moved", lambda: denied(lambda: os.stat(open("installed").read())))
+""",
+        )
+        install = ["/bin/sh", "-c", 'printf %s "$PWD/name.py" > installed']
+        passed, receipt = self.run_check(install=install)
+        self.assertTrue(passed, receipt["summary"])
+
+    def test_a_failed_install_says_nothing_about_the_change(self):
+        for script in ("echo offline; exit 1", "exit 7"):
+            passed, receipt = self.run_check(install=["/bin/sh", "-c", script])
+            self.assertFalse(passed)
+            self.assertTrue(receipt["unfinished"])
+            self.assertIn("did not install", receipt["summary"])
+
     def test_no_report_is_a_failure(self):
         rules = json.loads(json.dumps(RULES))
         rules["checks"]["suite"]["run"] = ["/bin/sh", "-c", "exit 0", "{report}"]
@@ -193,6 +235,7 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
         passed, receipt = self.run_check()
         self.assertFalse(passed)
         self.assertIn("The runner failed", receipt["summary"])
+        self.assertTrue(receipt["unfinished"])
 
     def test_only_approved_commands_and_test_files(self):
         def plan(*tests, exists=True):
