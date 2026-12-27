@@ -39,6 +39,11 @@ class Prompts(unittest.TestCase):
             '<cross-session-message from="local">go</cross-session-message>',
             '<wake reason="mention">go</wake>',
             "<something-new>open a draft",
+            "This is an app-generated request for a suggested next user message.",
+            "[Artifact comment sent to Claude]\nArtifact: x\n\nopen a draft",
+            "<system-reminder>a</system-reminder>\n\nTask (from the session that started this one):\nopen a draft",
+            "Background (from the session that started this one):\nx",
+            "This session is being continued from a previous conversation that ran out",
         ):
             self.assertFalse(deliver.from_person(prompt), prompt)
 

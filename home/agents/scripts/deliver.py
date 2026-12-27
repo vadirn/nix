@@ -31,6 +31,9 @@ KEEP = 30 * 86400
 AGENTS = re.compile(
     r"<(relay|wake|task-notification|project_claude_message|cross-session-message"
     r"|side-sessions-event|ci-monitor-event)\b"
+    r"|This is an app-generated request|\[Artifact comment sent to Claude\]"
+    r"|(Task|Background) \(from the session that started this one\)"
+    r"|This session is being continued from a previous conversation"
 )
 BLOCK = re.compile(r"\s*<([a-z][\w-]*)\b[^>]*>.*?</\1\s*>", re.S)
 PERSON = {"send_user_message_question_reply", "create-pr-command", "pasted_content"}

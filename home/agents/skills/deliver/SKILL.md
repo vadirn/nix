@@ -35,7 +35,7 @@ A refusal applies alongside the current role. A reviewer still reports after ack
 Where `deliver` is on PATH, a background worker is the trusted host. Use it when the person asked for a draft. It runs the checks, prepares, pushes, opens the draft and has it reviewed, with no chat open.
 
 1. Commit the change on its feature branch and fetch the parent. Leave the push and the PR to the worker. Do steps 1 and 2 of §Prepare one draft to fill in the assignment.
-2. Write the assignment as [the worker's guide](../../../../scripts/assignment-replay/worker.md) shows and run `deliver assign <file>`. In Codex, run it outside the sandbox. A refusal names its cause. Correct that cause and assign again.
+2. Write the assignment as [the format](references/assignment.md) shows and run `deliver assign <file>`. In Codex, run it outside the sandbox. A refusal names its cause. Correct that cause and assign again.
 3. Tell the person the reference and stop. The worker notifies them. Keep the checkout clean and on its branch until it finishes, or use a separate worktree.
 4. `deliver status <reference>` shows progress and what a wait needs. Run `deliver retry` or `deliver withdraw` only when the person asks for it.
 

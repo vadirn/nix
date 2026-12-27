@@ -4,54 +4,7 @@ The delivery worker is a background job on vdrn-studio. Claude Code or Codex han
 
 launchd starts it at login, when a request arrives and every five minutes. Each pass takes a lock, does what can be done and exits. The Trinket daemon announces no finished run, so the worker looks instead.
 
-## Write an assignment
-
-Commit the change, fetch the parent branch, then save a file like this and run `deliver assign <file>`:
-
-```json
-{
-  "checkout": "/path/to/the/worktree",
-  "base_branch": "main",
-  "work": "CRUX-280",
-  "conditions": [
-    { "text": "Raw HTML in a list item comes out as text", "kind": "behavior" }
-  ],
-  "exclusions": ["the sanitizer's rules"],
-  "tests": [
-    {
-      "check": "tests",
-      "file": "test/markdown.test.ts",
-      "proofs": [
-        {
-          "condition": "Raw HTML in a list item comes out as text",
-          "method": "boundary",
-          "test": "raw html in a list item is escaped",
-          "input": "- <b>x</b>"
-        }
-      ]
-    }
-  ],
-  "draft": {
-    "title": "fix: escape raw html inside list items",
-    "description": "The filled PR template.",
-    "parts": [
-      {
-        "title": "Cover nested html",
-        "text": "Why this part exists.",
-        "files": ["test/markdown.test.ts"],
-        "check": "Is a nested list covered?"
-      }
-    ]
-  }
-}
-```
-
-- **`kind`** decides the evidence. A `fix` needs `assertion-red` and `tip` on the same test and input. A `behavior` needs `boundary` and `neighbor`. A `refactor` needs `comparison`, a `visual` needs `render`.
-- **`test`** is the full name in the JUnit report. A test in a `describe` block reads `block > test`.
-- **`carry`** lists other test files the old source needs, such as a changed helper.
-- **`work`** and **`exclusions`** can be left out.
-
-The worker cannot inspect prose, remove guards or run a full verification. It refuses an assignment that asks for those.
+Assignments follow [this format](../../home/agents/skills/deliver/references/assignment.md).
 
 ## What it checks first
 
@@ -65,7 +18,7 @@ Each check gets a fresh copy of one commit. `assertion-red` and `comparison` als
 
 ## When it waits
 
-The worker notifies you once and `deliver status` keeps the reason. `deliver retry <ref>` continues after you fix the cause. `deliver withdraw <ref>` stops it and frees the checkout. A withdrawn assignment needs a new prompt from you before a chat can assign it again.
+The worker notifies you once and `deliver status` keeps the reason. `deliver retry <ref>` continues after you fix a cause outside the draft, such as a refused title check, a failed push or an interrupted check. `deliver withdraw <ref>` stops it and frees the checkout. A withdrawn assignment needs a new prompt from you before a chat can assign it again.
 
 - A failed read, such as GitHub being offline, repeats with growing pauses. After eight failures it waits.
 - A check whose run was interrupted waits, because its result is unknown.
@@ -75,8 +28,17 @@ The worker notifies you once and `deliver status` keeps the reason. `deliver ret
 
 One checkout holds one assignment until it is withdrawn, so give each draft its own worktree.
 
+Three waits outlast a retry, because the step may have happened or may happen only once:
+
+- **"uncertain publication"**: GitHub never confirmed the PR. Look for it on GitHub. The text it would carry is in `~/Library/Application Support/Deliver/drafts`.
+- **"reconcile the outstanding review"**: the review started and left no result.
+- **A stage the Trinket engine refused**: the same request would be refused again.
+
+For these, finish the draft by hand, then withdraw the assignment.
+
 ## Not covered
 
+- The runner proves that a named test passed or failed. It cannot tell a boundary from a neighboring case, so one test can be offered as both. The review and you judge that.
 - The repair round after a review still needs a chat and has no `deliver` command.
 - A stacked draft targets its parent branch, but the worker does not link the PRs as a GitHub stack.
 

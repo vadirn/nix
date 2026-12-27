@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import socket
 import sys
 import unittest
 from pathlib import Path
@@ -125,13 +126,17 @@ class Runner(unittest.TestCase):
     def test_the_sandbox_holds(self):
         secret = self.c.root / "secret"
         secret.write_text("x")
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        port = listener.getsockname()[1]
+        socket.create_connection(("127.0.0.1", port), 3).close()
         self.head = self.c.commit(
             "extra.py",
             f"""
 case("read", lambda: denied(lambda: open({str(secret)!r}).read()))
 case("home", lambda: denied(lambda: os.listdir({str(Path.home())!r})))
 case("write", lambda: denied(lambda: open({str(self.c.tree / "made")!r}, "w")))
-case("network", lambda: denied(lambda: socket.create_connection(("1.1.1.1", 443), 3)))
+case("network", lambda: denied(lambda: socket.create_connection(("127.0.0.1", {port}), 3)))
 case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "SECRET" not in os.environ else None))
 """,
         )
@@ -139,6 +144,27 @@ case("environment", lambda: denied(lambda: (_ for _ in ()).throw(OSError()) if "
         self.assertTrue(passed, receipt["summary"])
         self.assertEqual(receipt["executed"], 7)
         self.assertFalse((self.c.tree / "made").exists())
+
+    def test_an_install_has_the_network_but_not_the_home_folder(self):
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        port = listener.getsockname()[1]
+        room = self.state.resolve()
+        cache = room / "cache"
+        cache.mkdir()
+        self.addCleanup(shutil.rmtree, cache, True)
+        for code, works in (
+            (
+                f"import socket; socket.create_connection(('127.0.0.1', {port}), 3)",
+                True,
+            ),
+            (f"open({str(cache / 'x')!r}, 'w')", True),
+            (f"import os; os.listdir({str(Path.home())!r})", False),
+            (f"open({str(self.c.tree / 'made')!r}, 'w')", False),
+        ):
+            command = [sys.executable, "-B", "-c", code]
+            status, output = runner.contained(room, command, room, 30, cache=cache)
+            self.assertEqual(status == 0, works, (code, output))
 
     def test_time_runs_out_and_takes_the_children_along(self):
         rules = json.loads(json.dumps(RULES))
