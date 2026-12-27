@@ -121,13 +121,8 @@
           },
           {
             "type": "command",
-            "command": "bash ~/.claude/hooks/sandbox-nc-path.sh",
+            "command": "~/.claude/hooks/direnv-trust.sh",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/hooks/direnv-env.py",
-            "timeout": 30
           }
         ]
       }
@@ -137,8 +132,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ~/.claude/hooks/direnv-env.py",
-            "timeout": 30
+            "command": "~/.claude/hooks/direnv-trust.sh",
+            "timeout": 5
           }
         ]
       }
