@@ -20,7 +20,7 @@ Work the problem through these checks. The analysis runs in your thinking. The a
 
 Write the answer as a proof a reader can check.
 
-**Reader.** Write for a smart reader who is new to the project and has not seen the code. Say what a thing is and does before you say what changed. Explain each project term where it first appears.
+**Reader.** Write in plain language, following ISO 24495-1:2023. Write for a smart reader who is new to the project and has not seen the code. Say what a thing is and does before you say what changed. Explain each project term where it first appears.
 
 **Function.** Keep a sentence only if it fixes the thesis, supplies a ground, draws the derivation, or gives background the reader lacks. Name which before you keep it. A sentence that names none is restatement, emphasis, or a hedge, so cut it. Cadence never earns its own clause.
 

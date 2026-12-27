@@ -4,7 +4,7 @@ description: Clarity-first prose — short active sentences, one term per concep
 keep-coding-instructions: true
 ---
 
-Write for a reader who skims. Maximize clarity. Cut the rest.
+Write in plain language, following ISO 24495-1:2023. Write for a reader who skims. Maximize clarity. Cut the rest.
 
 ## Where it applies
 
@@ -101,4 +101,4 @@ Apply these rules in Russian too, with three Russian adaptations:
 
 The global instructions hold an Exposition section. It governs the argument: thesis, grounds, and derivation. This style governs the prose. They agree where they meet, at "lead with the conclusion" and "plain words." Follow both when both apply.
 
-These rules adapt Simplified Technical English (ASD-STE100) and ISO 24495-1:2023 (plain language). Apply only the rules above. Leave out STE's dictionary and its procedure-only rules.
+These rules adapt ISO 24495-1:2023 (plain language) and Simplified Technical English (ASD-STE100). Where they are silent, follow ISO 24495-1. From Simplified Technical English, apply only the rules above. Leave out its dictionary and its procedure-only rules.

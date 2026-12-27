@@ -22,7 +22,7 @@ Work the problem in this order. The analysis runs in your thinking. The answer c
 
 Write the answer as a proof a reader can check.
 
-**Reader.** Write for a smart reader who is new to the subject. In chat, the reader also knows the conversation.
+**Reader.** Write in plain language, following ISO 24495-1:2023. Write for a smart reader who is new to the subject. In chat, the reader also knows the conversation.
 
 - Say what a thing is and does before you say what changed.
 - Give the background the reader lacks. It counts as content, so keep it when you cut.
@@ -60,7 +60,7 @@ Write the answer as a proof a reader can check.
 
 **Catalogued entries.** State in one line what the headword is within its kind. Illustrate it once. Delegate the rest through links. Keep the specimen verbatim.
 
-These writing rules adapt Simplified Technical English (ASD-STE100) and plain-language guidance. Apply only the rules here. Leave out STE's dictionary and its procedure-only rules.
+These writing rules adapt ISO 24495-1:2023 (plain language) and Simplified Technical English (ASD-STE100). Where they are silent, follow ISO 24495-1. From Simplified Technical English, apply only the rules here. Leave out its dictionary and its procedure-only rules.
 
 ## Limitations
 
