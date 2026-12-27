@@ -187,6 +187,18 @@ def draft_rows(db):
             "SELECT ref,stopped FROM delivery_stage WHERE stopped IS NOT NULL"
         ):
             stopped.setdefault(ref, []).append(reason)
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='delivery_job'"
+    ).fetchone():
+        note = db.execute("SELECT note FROM delivery_worker").fetchone()
+        for ref, attention, failures in db.execute(
+            """SELECT ref,attention,failures FROM delivery_job
+            WHERE outcome IS NULL AND withdrawn=0"""
+        ):
+            retrying = "a step failed and will be tried again" if failures else None
+            reason = attention or (note and note[0]) or retrying
+            if reason and reason not in stopped.get(ref, []):
+                stopped.setdefault(ref, []).append(reason)
     for row in db.execute("""SELECT c.*,p.packet,r.result AS review,d.result AS proposal,f.result AS repair
             FROM claim c JOIN preparation p USING(ref)
             LEFT JOIN independent_review r USING(ref) LEFT JOIN review_display d USING(ref)

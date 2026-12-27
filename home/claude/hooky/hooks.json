@@ -180,6 +180,15 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/nix/home/agents/scripts/deliver.py prompt claude",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }

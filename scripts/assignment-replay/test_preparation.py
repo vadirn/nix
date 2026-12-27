@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import unittest
@@ -10,6 +11,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "home/agents/scripts"))
 import draft_preparation as stage
 from delivery_guard import DraftPlan, Grant, Host, Snapshot
+
+# The owner's global hooks would run on every fixture commit.
+os.environ["GIT_CONFIG_GLOBAL"] = "/dev/null"
 
 BUILD = "a" * 64
 CONDITION = "An empty name keeps the previous value"
