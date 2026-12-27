@@ -6,6 +6,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "~/.claude/hooks/direnv-trust.sh",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "python3 ~/.codex/hooks/direnv-env.py",
             "timeout": 5
           },

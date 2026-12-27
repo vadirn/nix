@@ -134,6 +134,7 @@
         else
           git worktree add -b "$branch" "$dir" "$base" || return
         fi
+        ~/.claude/hooks/direnv-trust.sh "$dir"
         cd "$dir"
       }
 

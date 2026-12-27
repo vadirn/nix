@@ -6,6 +6,7 @@
     "ENABLE_TOOL_SEARCH": "auto:5",
     "MAX_STRUCTURED_OUTPUT_RETRIES": "3",
     "CLAUDE_CODE_NO_FLICKER": "1",
+    "CLAUDE_ENV_FILE": "/Users/vadim/.claude/hooks/env.sh",
     "BASECAMP_NO_KEYRING": "1",
     "BASECAMP_HINTS": "false",
     "BASECAMP_STATS": "false",
@@ -110,7 +111,7 @@
           {
             "type": "command",
             "command": "~/.local/bin/hooky SessionStart",
-            "timeout": 32
+            "timeout": 7
           }
         ]
       }
@@ -121,7 +122,7 @@
           {
             "type": "command",
             "command": "~/.local/bin/hooky CwdChanged",
-            "timeout": 32
+            "timeout": 7
           }
         ]
       }
@@ -188,6 +189,8 @@
         "mcp-proxy.anthropic.com",
         "downloads.claude.ai",
         "raw.githubusercontent.com",
+        "codeload.github.com",
+        "channels.nixos.org",
         "browser-intake-datadoghq.com",
         "http-intake.logs.datadoghq.com",
         "api.firecrawl.dev",

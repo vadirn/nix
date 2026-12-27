@@ -122,6 +122,9 @@
   };
 
   nix.settings.experimental-features = "nix-command flakes";
+  # NIX_PATH reaches only processes that pass through a login shell's setup.
+  # Without it, <nixpkgs> came from another channel, so nix.conf names it too.
+  nix.settings.nix-path = config.nix.nixPath;
   programs.zsh.enable = true;
   system.configurationRevision = self.rev or self.dirtyRev or null;
   system.stateVersion = 5;
