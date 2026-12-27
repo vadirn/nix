@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -209,6 +210,7 @@ class Work(unittest.TestCase):
         self.assertTrue(answer["accepted"], answer["answer"])
         job = self.job()
         self.assertIn("The draft is open and reviewed", job["outcome"])
+        self.assertEqual(self.told, [(job["ref"], job["outcome"])])
         self.assertIsNone(job["attention"])
         self.assertEqual((self.github.created, self.github.pushed), (1, 1))
         self.assertEqual(self.github.head, self.c.head)
@@ -272,7 +274,8 @@ class Work(unittest.TestCase):
                 {"draft": prep.DRAFT | {"parts": [part | {"files": ["README"]}]}},
                 "does not touch",
             ),
-            ({"base_branch": 5}, "Refused"),
+            ({"base_branch": 5}, "wrong base"),
+            ({"session": "unknown"}, "no prompt from a person"),
             ({"conditions": [{"text": "a", "kind": "fix"}] * 2}, "each condition once"),
             (
                 {"conditions": [{"text": "a", "kind": "fix", "extra": ["full"]}]},
@@ -344,6 +347,9 @@ class Work(unittest.TestCase):
         self.problem = None
         self.go()
         self.assertEqual(self.github.created, 1)
+        self.assertEqual(self.rows("SELECT note FROM delivery_worker")[0]["note"], None)
+        self.problem = "Codex is signed out"
+        self.go()
         self.assertEqual(self.rows("SELECT note FROM delivery_worker")[0]["note"], None)
 
     def test_a_check_that_died_waits_for_the_owner(self):
@@ -479,6 +485,10 @@ class Work(unittest.TestCase):
             Host.claim = real
         ref = self.job()["ref"]
         self.assertEqual(self.claims()[0]["ref"], ref)
+        self.go()
+        done = self.rows("SELECT * FROM delivery_request")[0]
+        self.assertTrue(done["accepted"], done["answer"])
+        self.assertEqual([c["phase"] for c in self.claims()], ["draft"])
         answer = self.ask({**self.request(action="withdraw"), "ref": ref})
         self.assertTrue(answer["accepted"])
         self.person("open it after all")
@@ -565,6 +575,52 @@ class Work(unittest.TestCase):
         old = self.rows("SELECT * FROM delivery_job WHERE ref=?", first["ref"])[0]
         self.assertIn("replaced by", old["outcome"])
 
+    def test_missing_proof_found_by_a_pass_that_died_is_not_pushed(self):
+        self.blocked = True
+        real = prep.stage.save_preparation
+
+        def save(*args):
+            real(*args)
+            raise KeyboardInterrupt
+
+        with patch.object(prep.stage, "save_preparation", save):
+            with self.assertRaises(KeyboardInterrupt):
+                self.ask()
+        self.go()
+        self.assertIn("not published", self.job()["attention"])
+        self.assertEqual((self.github.pushed, self.github.created), (0, 0))
+
+    def test_an_assignment_can_be_corrected_more_than_once(self):
+        self.problem = "later"
+        self.assertTrue(self.ask()["accepted"])
+        self.assertTrue(self.ask(exclusions=["b"])["accepted"])
+        self.assertTrue(self.ask(exclusions=["c"])["accepted"])
+        self.c.head = self.c.commit("more", "x")
+        answer = self.ask(exclusions=["c"])["answer"]
+        self.assertTrue(answer.startswith("Assigned"), answer)
+        self.person("and now?")
+        self.assertIn("Already assigned", self.ask(exclusions=["c"])["answer"])
+        live = [c for c in self.claims() if c["phase"] != "cancelled"]
+        self.assertEqual(len(live), 1)
+
+    def test_a_checkout_held_outside_the_worker_is_refused(self):
+        self.ask(checkout="nowhere")
+        self.c.git("worktree", "add", "-q", "-b", "fix/b", str(self.c.root / "b"))
+        host = Host(self.path)
+        current = replace(self.c.current, head=self.c.head)
+        host.claim(replace(self.c.grant, ref="other"), current)
+        self.assertIn("claim refused", self.ask()["answer"])
+        self.assertTrue(self.ask(checkout=str(self.c.root / "b"))["accepted"])
+
+    def test_a_request_is_answered_once(self):
+        self.problem = "later"
+        key = uuid4().hex
+        for _ in range(2):
+            (self.inbox / f"{key}.json").write_text(json.dumps(self.request()))
+            self.go()
+        self.assertEqual(len(self.rows("SELECT * FROM delivery_request")), 1)
+        self.assertEqual(list(self.inbox.iterdir()), [])
+
     def test_a_moved_parent_stops_before_the_push(self):
         self.problem = "later"
         self.ask()
@@ -625,8 +681,31 @@ class Work(unittest.TestCase):
             {"checkout": str(other), "exclusions": ["other"]},
         ):
             self.assertIn("withdrawn", self.ask(**changes)["answer"], changes)
+        away = "UPDATE claim SET binding=json_set(binding,'$.checkout','/x'"
+        for change, answer in (
+            (",'$.head','f'", "withdrawn"),
+            (",'$.branch','fix/z'", "Assigned"),
+        ):
+            with write(self.path) as db:
+                db.execute(away + change + ") WHERE phase='cancelled'")
+            self.assertIn(answer, self.ask(exclusions=["second"])["answer"])
+        ref = self.job()["ref"]
+        self.ask({**self.request(action="withdraw"), "ref": ref})
+        with write(self.path) as db:
+            db.execute(away + ",'$.repository','demo/z') WHERE phase='cancelled'")
+        self.assertTrue(self.ask(exclusions=["third"])["accepted"])
+        self.ask({**self.request(action="withdraw"), "ref": self.job()["ref"]})
         self.person("open it after all", "t")
         self.assertTrue(self.ask(session="t")["accepted"])
+
+    def test_two_checkouts_work_side_by_side(self):
+        self.problem = "later"
+        self.ask()
+        other = self.c.root / "second"
+        self.c.git("worktree", "add", "-q", "-b", "fix/copy", str(other), self.c.head)
+        self.assertTrue(self.ask(checkout=str(other))["accepted"])
+        phases = [c["phase"] for c in self.claims()]
+        self.assertEqual(phases, ["draft", "draft"])
 
     def test_retry_needs_a_waiting_assignment(self):
         self.problem = "later"
@@ -737,6 +816,16 @@ class Commands(unittest.TestCase):
         self.assertIn("all", self.calls[1][0])
         self.answers = [json.dumps({"number": 9})]
         self.assertEqual(self.github.read(9), {"number": 9})
+
+
+class Tail(unittest.TestCase):
+    def test_an_error_always_says_something(self):
+        def error(**output):
+            return subprocess.CalledProcessError(1, "x", **output)
+
+        self.assertEqual(worker.tail(error(stderr=b"a\n b")), "a b")
+        self.assertEqual(worker.tail(error(output="out")), "out")
+        self.assertEqual(worker.tail(OSError()), "OSError")
 
 
 class Readiness(unittest.TestCase):

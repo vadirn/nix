@@ -286,7 +286,6 @@ class Worker:
             self.set(ref, withdrawn=1, withdrawn_at=at, attention=None)
             return f"Withdrew {ref}. Its checkout is free."
         require(request["action"] == "retry", "unknown action")
-        require(not job[0]["withdrawn"], "this assignment was withdrawn")
         require(job[0]["attention"], "this assignment is not waiting")
         # The retry covers the check that is interrupted now, and only its next run.
         stuck = [c["id"] for c in self.host.checks(ref) if c["state"] == "running"]
@@ -322,7 +321,7 @@ class Worker:
             f"{base_branch} moved on GitHub. Fetch it, then assign again",
         )
         found = revision(snapshot, base_branch)
-        require(found["mergeBase"] != head and found["paths"], "nothing to deliver")
+        require(found["paths"], "nothing to deliver")
 
         spec = self.specification(request, rules, found, checkout)
         digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
@@ -355,11 +354,11 @@ class Worker:
             ),
         )
         for job in self.rows(
-            """SELECT j.*,c.binding,c.phase FROM delivery_job j JOIN claim c USING(ref)
+            """SELECT j.*,c.binding FROM delivery_job j JOIN claim c USING(ref)
             WHERE j.withdrawn=0 AND c.phase!='cancelled'"""
         ):
             bound = json.loads(job["binding"]) | {"pr": None}
-            again = job["attention"] and job["phase"] == "draft" and job["turn"] != turn
+            again = job["attention"] and job["turn"] != turn
             if (
                 bound == asdict(snapshot)
                 and json.loads(job["spec"]) == spec
@@ -550,7 +549,6 @@ class Worker:
         # The lock is held, so this half-written handoff belongs to a pass that died.
         (folder / "pr.partial").unlink(missing_ok=True)
         end = time.time() + PASS_SECONDS
-        offered = False
         while time.time() < end:
             claim, _, current = self.claim(ref)
             key, outcome = self.stage(ref)
@@ -562,14 +560,8 @@ class Worker:
                 )
                 continue
             packet = self.host.preparation(ref)
-            if (
-                not offered
-                and packet
-                and packet["status"] == "prepared"
-                and claim["phase"] == "draft"
-            ):
+            if packet and packet["status"] == "prepared" and claim["phase"] == "draft":
                 self.offer(remote, packet, folder, current)
-                offered = True
             following = stages.wake(
                 self.host,
                 key,

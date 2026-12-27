@@ -120,6 +120,21 @@ class Status(unittest.TestCase):
             self.assertEqual(deliver.status(*ref), 0)
         return out.getvalue()
 
+    def test_the_answer_sets_the_exit_code(self):
+        self.run_sql(
+            "CREATE TABLE delivery_request(id,accepted,answer)",
+            "INSERT INTO delivery_request VALUES('yes',1,'Assigned'),('no',0,'Refused')",
+        )
+        for key, code, text in (
+            ("yes", 0, "Assigned"),
+            ("no", 1, "Refused"),
+            ("later", 0, "Queued"),
+        ):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(deliver.await_answer(key, 0.2), code)
+            self.assertIn(text, out.getvalue())
+
     def test_each_state_reads_differently(self):
         self.assertEqual(self.printed(), "")
         self.run_sql("CREATE TABLE other(x)")
@@ -211,7 +226,16 @@ class Command(unittest.TestCase):
     def test_outside_a_chat_and_with_a_broken_event(self):
         outside = self.start("retry", "x")
         self.assertIn("from a Claude Code or Codex chat", outside.communicate()[0])
-        for args in (("assign",), ("retry",), ("status", "a", "b"), ("merge", "x"), ()):
+        for args in (
+            ("prompt",),
+            ("assign",),
+            ("assign", "a", "b"),
+            ("retry",),
+            ("retry", "a", "b"),
+            ("status", "a", "b"),
+            ("merge", "x"),
+            (),
+        ):
             wrong = self.start(*args)
             self.assertIn("deliver assign FILE", wrong.communicate()[0], args)
             self.assertEqual(wrong.returncode, 2)

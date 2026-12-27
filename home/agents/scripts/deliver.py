@@ -171,15 +171,13 @@ def status(ref=None):
             else "in progress"
         )
         print(f"{row['ref']}  {place}\n  {state}")
-        if ref:
-            for check in read(
-                "SELECT name,state,receipt FROM required_check WHERE ref=? ORDER BY name",
-                ref,
-            ):
-                receipt = json.loads(check["receipt"] or "{}")
-                print(
-                    f"  {check['name']}: {check['state']}. {receipt.get('summary', '')}"
-                )
+        # Without a reference this matches no check, so the list stays short.
+        for check in read(
+            "SELECT name,state,receipt FROM required_check WHERE ref=? ORDER BY name",
+            ref,
+        ):
+            receipt = json.loads(check["receipt"] or "{}")
+            print(f"  {check['name']}: {check['state']}. {receipt.get('summary', '')}")
     return 0
 
 
