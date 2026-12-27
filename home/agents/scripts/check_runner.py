@@ -196,10 +196,13 @@ def once(checkout, revision, rule, install, file, carry, head, state):
             cache.mkdir(exist_ok=True)
             code, output = contained(room, install, tree, 600, cache=cache.resolve())
             require(code == 0, "Dependencies did not install. " + output[-300:])
-            # A process the install left behind keeps the network. Out of its reach now.
+            # A process the install left behind keeps the network and any file it opened.
+            # So the check gets new files. On APFS `cp -c` clones them without the data.
             room = room.with_name("check")
             room.mkdir()
-            tree = tree.rename(room / "tree")
+            fresh = room / "tree"
+            subprocess.run(["/bin/cp", "-cRp", tree, fresh], check=True, timeout=300)
+            tree = fresh
         report = room / "report.xml"
         code, output = contained(
             room, command_for(rule, file, report), tree, rule.get("seconds", 600)

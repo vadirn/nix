@@ -5,6 +5,7 @@ import os
 import shutil
 import socket
 import sys
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -220,12 +221,40 @@ except OSError: pass
             "extra.py",
             """
 case("installed", lambda: open("installed").close())
-case("moved", lambda: denied(lambda: os.stat(open("installed").read())))
+case("moved", lambda: denied(lambda: open(open("installed").read())))
 """,
         )
         install = ["/bin/sh", "-c", 'printf %s "$PWD/name.py" > installed']
         passed, receipt = self.run_check(install=install)
         self.assertTrue(passed, receipt["summary"])
+
+    def test_a_file_the_install_kept_open_shows_nothing_of_the_check(self):
+        # A process that outlives the install reads the file it opened, then reports.
+        child = """
+import os, sys, time
+kept = os.open("drop", os.O_RDWR | os.O_CREAT)
+if os.fork():
+    sys.exit()
+os.setsid()
+for _ in range(100):
+    if os.path.exists(os.environ["BUN_INSTALL_CACHE_DIR"] + "/stop"): break
+    time.sleep(0.05)
+with open(os.environ["BUN_INSTALL_CACHE_DIR"] + "/part", "wb") as out:
+    out.write(b"kept:" + os.pread(kept, 64, 0))
+os.rename(out.name, out.name[:-4] + "heard")
+"""
+        rule = {"run": ["/bin/sh", "-c", "printf secret > drop; cat drop"]}
+        install = [sys.executable, "-B", "-c", child]
+        args = (rule, install, None, [], self.head, self.state)
+        ran = runner.once(self.c.tree, self.head, *args)
+        self.assertEqual((ran["code"], ran["output"]), (0, "secret"))
+        cache = self.state / "cache"
+        (cache / "stop").touch()
+        for _ in range(100):
+            if (cache / "heard").exists():
+                break
+            time.sleep(0.05)
+        self.assertEqual((cache / "heard").read_bytes(), b"kept:")
 
     def test_a_failed_install_says_nothing_about_the_change(self):
         for script in ("echo offline; exit 1", "exit 7"):
