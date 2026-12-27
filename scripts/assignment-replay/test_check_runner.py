@@ -356,6 +356,26 @@ case("moved", lambda: denied(lambda: os.stat(open("installed").read())))
             plan(good, exists=False)
 
 
+class Paths(unittest.TestCase):
+    def test_a_broad_pattern_still_refuses_unsafe_paths(self):
+        rules = {"checks": {"any": {"run": ["true"], "files": ["*"]}}}
+
+        def plan(file, **proof):
+            test = {"check": "any", "file": file, "proofs": [proof] if proof else []}
+            return runner.plan(rules, [test], lambda p: True)
+
+        self.assertEqual(list(plan("a/b.py")), ["any a/b.py"])
+        for file in ("", ".", "/a.py", "-a.py", "../a.py", "a\nb.py", "a\0.py", 5):
+            with self.assertRaises(ValueError, msg=repr(file)):
+                plan(file)
+        good = {"condition": "c", "method": "tip", "test": "t", "input": "i"}
+        self.assertTrue(plan("a.py", **good))
+        for word in ("condition", "test", "input"):
+            for value in (5, " ", None):
+                with self.assertRaises(ValueError):
+                    plan("a.py", **good | {word: value})
+
+
 class Reading(unittest.TestCase):
     """The report is written by branch code, so each odd shape has to be harmless."""
 
