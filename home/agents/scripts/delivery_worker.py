@@ -355,7 +355,7 @@ class Worker:
         )
         for job in self.rows(
             """SELECT j.*,c.binding FROM delivery_job j JOIN claim c USING(ref)
-            WHERE j.withdrawn=0 AND c.phase!='cancelled'"""
+            WHERE c.phase!='cancelled'"""
         ):
             bound = json.loads(job["binding"]) | {"pr": None}
             again = job["attention"] and job["turn"] != turn
@@ -450,7 +450,7 @@ class Worker:
                     "this work was withdrawn. Ask the person before assigning it again",
                 )
                 continue
-            if not here or job["phase"] == "cancelled" or job["ref"] == ref:
+            if not here or job["phase"] == "cancelled":
                 continue
             require(
                 job["phase"] == "draft"

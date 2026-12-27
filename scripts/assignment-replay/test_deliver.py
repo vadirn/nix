@@ -1,3 +1,4 @@
+import fcntl
 import io
 import json
 import os
@@ -171,6 +172,10 @@ class Status(unittest.TestCase):
             self.printed()
 
 
+GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+GIT += ["-c", "user.name=F", "-c", "user.email=f@example.org"]
+
+
 class Command(unittest.TestCase):
     """The installed command and one background pass, in a home folder of their own."""
 
@@ -185,14 +190,12 @@ class Command(unittest.TestCase):
         for args in (
             ("init", "-q"),
             ("add", "."),
-            ("-c", "user.name=F", "-c", "user.email=f@example.org")
-            + ("-c", "commit.gpgsign=false", "commit", "-qm", "chore: add a fixture"),
+            ("commit", "-qm", "chore: add a fixture"),
             ("update-ref", "refs/remotes/origin/main", "HEAD"),
         ):
-            subprocess.run(
-                ["git", "-c", "core.hooksPath=/dev/null", *args], cwd=nix, check=True
-            )
+            subprocess.run([*GIT, *args], cwd=nix, check=True)
         policy.write_text("an unmerged edit")
+        subprocess.run([*GIT, "commit", "-qam", "chore: unmerged"], cwd=nix, check=True)
 
     def start(self, *args, **env):
         base = {"HOME": str(self.home), "PATH": os.environ["PATH"]}
@@ -222,6 +225,21 @@ class Command(unittest.TestCase):
         self.assertEqual(asked.returncode, 1)
         self.assertEqual(list(inbox.iterdir()), [])
         self.assertEqual(self.start("status").communicate()[0], "")
+
+    def test_one_pass_at_a_time(self):
+        state = self.home / "Library/Application Support/Deliver"
+        inbox = self.home / ".cache/deliver/inbox"
+        for folder in (state, inbox):
+            folder.mkdir(parents=True)
+        (inbox / "a.json").write_text("{}")
+        with (state / "worker.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            second = self.start("work")
+            self.assertEqual(second.communicate()[0], "")
+            self.assertEqual(second.returncode, 0)
+            self.assertTrue((inbox / "a.json").exists())
+        self.assertEqual(self.start("work").communicate()[0], "")
+        self.assertFalse((inbox / "a.json").exists())
 
     def test_outside_a_chat_and_with_a_broken_event(self):
         outside = self.start("retry", "x")

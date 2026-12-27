@@ -287,6 +287,9 @@ class Work(unittest.TestCase):
             ({"draft": prep.DRAFT | {"parts": [part | {"files": []}]}}, "not touch"),
             ({"draft": prep.DRAFT | {"parts": [part | {"check": "a\nb"}]}}, "single"),
             ({"tests": "all"}, "must be a list"),
+            ({"exclusions": "whitespace"}, "single lines"),
+            ({"exclusions": [5]}, "single lines"),
+            ({"exclusions": [" "]}, "single lines"),
             ({"action": "merge", "ref": "none"}, "unknown assignment"),
             ({"client": ["claude"]}, "unknown chat"),
             ({"session": ["s"]}, "unknown chat"),
@@ -600,6 +603,8 @@ class Work(unittest.TestCase):
         self.assertTrue(answer.startswith("Assigned"), answer)
         self.person("and now?")
         self.assertIn("Already assigned", self.ask(exclusions=["c"])["answer"])
+        self.assertTrue(self.ask(exclusions=["d"])["answer"].startswith("Assigned"))
+        self.assertTrue(self.ask(exclusions=["c"])["answer"].startswith("Assigned"))
         live = [c for c in self.claims() if c["phase"] != "cancelled"]
         self.assertEqual(len(live), 1)
 
@@ -611,6 +616,66 @@ class Work(unittest.TestCase):
         host.claim(replace(self.c.grant, ref="other"), current)
         self.assertIn("claim refused", self.ask()["answer"])
         self.assertTrue(self.ask(checkout=str(self.c.root / "b"))["accepted"])
+
+    def test_a_pass_that_runs_out_of_time_continues_later(self):
+        waits, real = [], self.invoke
+
+        def running(op, *args, body=None):
+            answer = real(op, *args, body=body)
+            if op == "show":
+                answer["run"]["status"] = "running"
+            return answer
+
+        clock = [0]
+        now, rest = time.time, time.sleep
+
+        def sleep(seconds):
+            # `subprocess` naps through the same function. The worker's own pause is 0.
+            if seconds:
+                return rest(seconds)
+            waits.append(seconds)
+            clock[0] += 10_000
+
+        self.invoke = running
+        with patch.object(worker.time, "sleep", sleep):
+            with patch.object(worker.time, "time", lambda: now() + clock[0]):
+                (self.inbox / "a.json").write_text(json.dumps(self.request()))
+                self.go()
+        self.assertEqual((len(waits), self.told), (1, []))
+        self.assertIsNone(self.job()["outcome"])
+        self.invoke = real
+        self.go()
+        self.assertEqual(self.github.created, 1)
+
+    def test_a_refusal_by_the_host_stops_the_draft(self):
+        for name in ("attempt", "finish_check"):
+            with self.subTest(name):
+                self.setUp()
+                with patch.object(Host, name, lambda *a, **k: "not now"):
+                    self.ask()
+                self.assertEqual(self.job()["attention"], "not now")
+                self.assertEqual(self.github.pushed, 0)
+        self.setUp()
+        real = Host.attempt
+
+        def attempt(*args, **kwargs):
+            asked = args[4]
+            return "not now" if asked == "test-repair" else real(*args, **kwargs)
+
+        with patch.object(Host, "attempt", attempt):
+            self.ask()
+        self.assertEqual((self.job()["attention"], self.checked), ("not now", []))
+        self.setUp()
+        self.github.refuse_text = "too long"
+        self.ask()
+        self.github.refuse_text = None
+        self.go()
+        self.assertEqual(self.github.pushed, 0)
+        with write(self.path) as db:
+            db.execute("UPDATE delivery_stage SET stopped='refused'")
+        self.ask({**self.request(action="retry"), "ref": self.job()["ref"]})
+        self.assertEqual(self.job()["attention"], "refused")
+        self.assertEqual(self.github.pushed, 0)
 
     def test_a_request_is_answered_once(self):
         self.problem = "later"
@@ -698,6 +763,15 @@ class Work(unittest.TestCase):
         self.person("open it after all", "t")
         self.assertTrue(self.ask(session="t")["accepted"])
 
+    def test_another_branch_waits_for_this_checkout(self):
+        self.problem = "later"
+        self.ask()
+        self.c.git("switch", "-qc", "fix/next")
+        self.c.head = self.c.commit("more", "x")
+        self.assertIn("already holds", self.ask()["answer"])
+        self.ask({**self.request(action="withdraw"), "ref": self.job()["ref"]})
+        self.assertIn("withdrawn", self.ask()["answer"])
+
     def test_two_checkouts_work_side_by_side(self):
         self.problem = "later"
         self.ask()
@@ -706,6 +780,20 @@ class Work(unittest.TestCase):
         self.assertTrue(self.ask(checkout=str(other))["accepted"])
         phases = [c["phase"] for c in self.claims()]
         self.assertEqual(phases, ["draft", "draft"])
+        self.problem, self.told = None, []
+        self.go()
+        jobs = self.rows("SELECT ref FROM delivery_job ORDER BY rowid")
+        self.assertEqual([t[0].split()[0] for t in self.told], [j["ref"] for j in jobs])
+
+    def test_withdrawing_a_waiting_draft_ends_it(self):
+        self.github.refuse_text = "too long"
+        self.ask()
+        body = {**self.request(), "ref": self.job()["ref"]}
+        self.assertTrue(self.ask({**body, "action": "withdraw"})["accepted"])
+        self.assertIn("not waiting", self.ask({**body, "action": "retry"})["answer"])
+        self.problem = "Codex is signed out"
+        self.go()
+        self.assertEqual(self.rows("SELECT note FROM delivery_worker")[0]["note"], None)
 
     def test_retry_needs_a_waiting_assignment(self):
         self.problem = "later"
@@ -736,7 +824,8 @@ class Work(unittest.TestCase):
         with write(self.path) as db:
             self.assertEqual(next(draft_rows(db))["gaps"], [])
             for change, gap in (
-                ("outcome=NULL,failures=2", "a step failed and will be tried again"),
+                ("outcome=NULL", None),
+                ("failures=2", "a step failed and will be tried again"),
                 ("attention='the base moved'", "the base moved"),
                 ("withdrawn=1", None),
                 ("withdrawn=0,outcome='done'", None),
@@ -792,7 +881,9 @@ class Commands(unittest.TestCase):
 
     def test_the_push_keeps_its_gate_and_names_one_branch(self):
         self.answers = [""]
-        self.github.push("a" * 40)
+        with patch.dict("os.environ"):
+            worker.os.environ.pop("CLAUDECODE", None)
+            self.github.push("a" * 40)
         args, options = self.calls[0]
         self.assertEqual(args[-1], "a" * 40 + ":refs/heads/fix/input")
         self.assertIn("core.hooksPath=/dev/null", args)
