@@ -209,7 +209,9 @@ except OSError: pass
             "seconds": 2,
             "run": ["/bin/sh", "-c", f"{nap} & {nap}"],
         }
+        started = time.monotonic()
         passed, receipt = self.run_check(rules=rules)
+        self.assertLess(time.monotonic() - started, 25)
         self.assertFalse(passed)
         self.assertIn("ran out of time", receipt["summary"])
         found = shutil.which("pgrep")
@@ -285,6 +287,7 @@ os.rename(out.name, out.name[:-4] + "heard")
         ):
             passed, receipt = self.report(cases, code)
             self.assertEqual(passed, works, cases)
+            self.assertEqual(receipt["status"], "passed" if works else "failed")
             self.assertIn(summary, receipt["summary"])
             self.assertNotIn("unfinished", receipt)
         self.assertEqual(self.report(good)[1]["summary"], "1 of 1 tests passed.")
@@ -394,6 +397,8 @@ class Paths(unittest.TestCase):
             return runner.plan(rules, [test], lambda p: True)
 
         self.assertEqual(list(plan("a/b.py")), ["any a/b.py"])
+        with self.assertRaisesRegex(ValueError, "no checks to run"):
+            runner.plan(rules, [], lambda p: True)
         for file in ("", ".", "/a.py", "-a.py", "../a.py", "a\nb.py", "a\0.py", 5):
             with self.assertRaises(ValueError, msg=repr(file)):
                 plan(file)
