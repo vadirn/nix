@@ -2,7 +2,7 @@
   "skillListingBudgetFraction": 0.015,
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
-    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
+    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0",
     "ENABLE_TOOL_SEARCH": "auto:5",
     "MAX_STRUCTURED_OUTPUT_RETRIES": "3",
     "CLAUDE_CODE_NO_FLICKER": "1",
@@ -208,6 +208,7 @@
         "api.fireworks.ai",
         "dashscope-intl.aliyuncs.com",
         "api.openai.com",
+        "models.dev",
         "fal.run",
         "*.fal.run",
         "*.fal.media",
@@ -233,7 +234,7 @@
         "~/Pictures/imagen",
         "~/Pictures/vidgen",
         "$TMPDIR",
-        "/Volumes/phobos/caches/verify"
+        "/Volumes/phobos/caches"
       ],
       "denyRead": ["~/.ssh"],
       "allowRead": ["~/.ssh/*.pub", "~/.ssh/known_hosts", "~/.ssh/allowed_signers"]

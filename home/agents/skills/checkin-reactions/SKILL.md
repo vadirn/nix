@@ -56,13 +56,13 @@ apply:
     else: picks = rows whose status is "queued" or "failed"
     if no picks: say nothing is queued, and stop
     Write(work/picks.json, picks)         // {post id: reaction}, or the rows as read
-    Bash(cli fetch --out work)            // fresh reactions, so the check catches duplicates
-    Bash(cli check --data work --picks work/picks.json --out work/plan.json)
-        // drops posts outside the list, reactions over 16 characters, and ones already posted
+    Bash(cli check --picks work/picks.json --out work/plan.json)
+        // reads each picked post live by ID, so a check-in I posted after picking hides nothing
+        // drops missing posts, my own answers, reactions over 16 characters, and ones already posted
     show the plan: author, reaction, "custom" where the post lacked that reaction; then the skipped rows and why
     if the user's own message listed these picks: that message is the go-ahead
     else: ask once, and wait for a yes
-    if work/plan.json is gone after the yes: rerun fetch and check, and post only if the plan is unchanged
+    if work/plan.json is gone after the yes: rerun check, and post only if the plan is unchanged
     Bash(cli apply --plan work/plan.json)
         // posts the first, confirms it under my name, then posts the rest; writes work/results.json
     results = Read(work/results.json)

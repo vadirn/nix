@@ -5,7 +5,7 @@ picker page, and post the reactions I picked.
 Subcommands (run with python3 -I):
   fetch  --out DIR                      answers after my latest one, with reactions and comments
   build  --data DIR --topics FILE --out FILE
-  check  --data DIR --picks FILE --out PLAN
+  check  --picks FILE --out PLAN        reads each picked post live, by ID
   apply  --plan PLAN [--dry-run]        posts one, verifies it, then posts the rest
   verify --plan PLAN                    confirms each planned reaction exists under my name
 
@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,10 +26,12 @@ MAX_RUNES = 16  # Basecamp's boost limit
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "page.tpl.html"
 
 
-def bc(*args):
-    """Run a basecamp CLI command in agent mode and return its JSON data."""
+def bc(*args, missing_ok=False):
+    """Run a basecamp CLI command in agent mode and return its JSON data; None for a missing record if missing_ok."""
     proc = subprocess.run(["basecamp", *args, "--agent"], capture_output=True, text=True)
     if proc.returncode != 0:
+        if missing_ok and '"not_found"' in proc.stdout + proc.stderr:
+            return None
         sys.exit(f"basecamp {' '.join(args)} failed ({proc.returncode}): {proc.stdout.strip() or proc.stderr.strip()}")
     return json.loads(proc.stdout)
 
@@ -154,16 +157,30 @@ def load_picks(path):
     return picks
 
 
+def picked_post(pid):
+    """The answer behind a pick with its live boosts, or None if it is gone. By ID: my newer answer must not hide it."""
+    x = bc("checkins", "answer", pid, missing_ok=True)
+    if not x:
+        return None
+    bucket = str(x["bucket"]["id"])
+    boosts = [{"c": b["content"], "by": b["booster"]["id"]} for b in bc("boost", "list", pid, "--in", bucket)]
+    return {"bucket_id": bucket, "author": x["creator"]["name"], "by": x["creator"]["id"], "boosts": boosts}
+
+
 def cmd_check(a):
-    data = json.loads((Path(a.data) / "data.json").read_text())
-    posts = {p["id"]: p for p in data["posts"]}
-    me = data["me"]
+    me = me_id()
+    picks = load_picks(a.picks)
+    with ThreadPoolExecutor(4) as pool:
+        posts = dict(zip(picks, pool.map(picked_post, picks)))
     plan, report = [], []
-    for pid, reaction in load_picks(a.picks).items():
+    for pid, reaction in picks.items():
         reaction = " ".join(str(reaction).split())
         p = posts.get(pid)
         if not p:
-            report.append((pid, reaction, "skip", "not in the current list"))
+            report.append((pid, reaction, "skip", "no such check-in answer"))
+            continue
+        if p["by"] == me:
+            report.append((pid, reaction, "skip", "my own answer"))
             continue
         n = len(reaction)
         if n == 0 or n > MAX_RUNES:
@@ -244,7 +261,7 @@ def main():
     s = sub.add_parser("fetch"); s.add_argument("--out", required=True); s.set_defaults(fn=cmd_fetch)
     s = sub.add_parser("build"); s.add_argument("--data", required=True); s.add_argument("--topics")
     s.add_argument("--template", default=str(TEMPLATE)); s.add_argument("--out", required=True); s.set_defaults(fn=cmd_build)
-    s = sub.add_parser("check"); s.add_argument("--data", required=True); s.add_argument("--picks", required=True)
+    s = sub.add_parser("check"); s.add_argument("--picks", required=True)
     s.add_argument("--out", required=True); s.set_defaults(fn=cmd_check)
     s = sub.add_parser("apply"); s.add_argument("--plan", required=True); s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_apply)
