@@ -1,6 +1,6 @@
 ## 🌱 What does this PR do?
 
-<!-- Thesis: what the PR does and why, in one or two sentences. -->
+<!-- Thesis, as plain prose without labels: what the PR does, what changes for users and why it matters, then what the reader must decide or do now, if anything. -->
 
 ### Why
 
