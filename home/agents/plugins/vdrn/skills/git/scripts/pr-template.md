@@ -1,6 +1,9 @@
 ## 🌱 What does this PR do?
 
-<!-- Thesis: what the PR does and why, in one or two sentences. -->
+<!-- Thesis: three short paragraphs, one or two sentences each, led by these bold labels.
+**What:** what the PR does, and what it leaves alone.
+**So what:** what changes for users and why it matters, including anything that breaks.
+**What now:** the decision or action the reader owes, before or after the merge, or "Nothing beyond the review." -->
 
 ### Why
 
