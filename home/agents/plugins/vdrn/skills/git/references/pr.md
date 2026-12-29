@@ -130,7 +130,13 @@ if the change is visual: do("suggest the user record a screencast and add it und
 
   Write every step. Within How, skip a part that has nothing, such as the map when nothing moved. Where the template has a slot for Limits or Check, an empty one says so in one line, such as "None known.", since a missing one reads as never considered. Where it has no slot for a step, fold the step into the nearest section. Use a list only for parallel items, such as the map of moved pieces or the steps to check. State each fact once. Describe the current state, never its history: a fixed CI failure or a resolved conflict belongs in the commits.
 - **Check the body against the diff.** Before writing the body file, match each claim to the diff. Cut a change the diff does not make, name an unexpected change the body leaves out, and leave no placeholder. Only a section you cannot fill keeps its comment, per the Body rule. When an agent PR's body and code disagree, the commonest case is a claimed change the code never got, and such PRs merge far less often.
-- **Simplified governs the filled prose only.** The Simplified output style shapes the placeholder text you write into each section. It leaves the template's headings, emoji, and section count verbatim, per the Body rule above. Styling the scaffolding would break the template contract.
+- **Write the filled prose in plain language, following ISO 24495-1:2023.** The reader must get what they need, find it, understand it and be able to act on it. Hold to four rules, adapted from that standard and from Simplified Technical English (ASD-STE100), whose dictionary does not apply:
+  - Write one idea per sentence, in at most 20 words.
+  - Use active voice.
+  - Use one term per concept.
+  - Explain a technical term where it first appears.
+
+  Where the Simplified output style is loaded, follow its full rules. All of this shapes only the text you write into each section. Keep the template's headings, emoji, and section count verbatim, per the Body rule above, since styling the scaffolding would break the template contract. Name a standard in the PR only when the change is about it.
 
 ## Publish a repaired draft
 
