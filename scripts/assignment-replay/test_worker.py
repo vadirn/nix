@@ -103,6 +103,7 @@ class Work(unittest.TestCase):
         self.problem, self.check_passes, self.die = None, True, False
         self.blocked = self.unfinished = False
         self.during, self.rules = None, RULES
+        self.compare = lambda *args: self.fail("unexpected design comparison")
         self.person("please open a draft")
 
     def person(self, text, session="s", client="claude"):
@@ -147,6 +148,7 @@ class Work(unittest.TestCase):
             inbox=self.inbox,
             github=self.github,
             review=self.review,
+            compare=self.compare,
             invoke=self.invoke,
             ready=lambda rules, state: self.problem,
             tell=lambda *text: self.told.append(text),
@@ -209,7 +211,7 @@ class Work(unittest.TestCase):
         answer = self.ask()
         self.assertTrue(answer["accepted"], answer["answer"])
         job = self.job()
-        self.assertIn("The draft is open and reviewed", job["outcome"])
+        self.assertEqual(job["outcome"], "The draft is open. The review is incomplete.")
         self.assertEqual(self.told, [(job["ref"], job["outcome"])])
         self.assertIsNone(job["attention"])
         self.assertEqual((self.github.created, self.github.pushed), (1, 1))
@@ -394,7 +396,9 @@ class Work(unittest.TestCase):
         self.assertIsNone(self.job()["outcome"])
         self.soon()
         self.go()
-        self.assertIn("reviewed", self.job()["outcome"])
+        self.assertEqual(
+            self.job()["outcome"], "The draft is open. The review is incomplete."
+        )
         self.assertEqual((self.github.created, len(self.reviews)), (1, 1))
 
     def test_an_unknown_effect_never_repeats(self):
@@ -586,9 +590,11 @@ class Work(unittest.TestCase):
             real(*args)
             raise KeyboardInterrupt
 
-        with patch.object(prep.stage, "save_preparation", save):
-            with self.assertRaises(KeyboardInterrupt):
-                self.ask()
+        with (
+            patch.object(prep.stage, "save_preparation", save),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.ask()
         self.go()
         self.assertIn("not published", self.job()["attention"])
         self.assertEqual((self.github.pushed, self.github.created), (0, 0))
@@ -637,10 +643,12 @@ class Work(unittest.TestCase):
             clock[0] += 10_000
 
         self.invoke = running
-        with patch.object(worker.time, "sleep", sleep):
-            with patch.object(worker.time, "time", lambda: now() + clock[0]):
-                (self.inbox / "a.json").write_text(json.dumps(self.request()))
-                self.go()
+        with (
+            patch.object(worker.time, "sleep", sleep),
+            patch.object(worker.time, "time", lambda: now() + clock[0]),
+        ):
+            (self.inbox / "a.json").write_text(json.dumps(self.request()))
+            self.go()
         self.assertEqual((len(waits), self.told), (1, []))
         self.assertIsNone(self.job()["outcome"])
         self.invoke = real

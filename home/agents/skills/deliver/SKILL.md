@@ -32,12 +32,13 @@ A refusal applies alongside the current role. A reviewer still reports after ack
 
 ## Hand a draft to the worker
 
-Where `deliver` is on PATH, a background worker is the trusted host. Use it when the person asked for a draft. It runs the checks, prepares, pushes, opens the draft and has it reviewed, with no chat open.
+For an assigned draft, check `test -x "$HOME/.local/bin/deliver"` first. Use that absolute path for every worker command below when installed. A noninteractive shell can omit it from PATH. Otherwise use `command -v deliver`. The worker runs the checks, prepares, pushes, opens the draft and has it reviewed, with no chat open.
 
 1. Commit the change on its feature branch and fetch the parent. Leave the push and the PR to the worker. Do steps 1 and 2 of §Prepare one draft to fill in the assignment.
-2. Write the assignment as [the format](references/assignment.md) shows and run `deliver assign <file>`. In Codex, run it outside the sandbox. A refusal names its cause. Correct that cause and assign again.
+2. Include the three short implementation lessons in [the assignment](references/assignment.md). Keep them out of the PR and the independent review. Run `deliver assign <file>` using the path above. In Codex, run it outside the sandbox. A refusal names its cause. Correct that cause and assign again.
 3. Tell the person the reference and stop. The worker notifies them. Keep the checkout clean and on its branch until it finishes, or use a separate worktree.
 4. `deliver status <reference>` shows progress and what a wait needs. Run `deliver retry` or `deliver withdraw` only when the person asks for it.
+5. After verification and the independent verdict, the worker asks how to design the change from scratch. Bloody PRs shows the advice for that revision. A suggestion grants no permission to rewrite. An approved replacement needs fresh verification and independent review.
 
 A local fix without a draft needs no assignment. Without `deliver`, follow the sections below with the host you have, or report that none exists.
 

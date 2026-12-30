@@ -178,6 +178,19 @@ def review_issues(record):
     return issues
 
 
+def review_binding(packet, pr, reviewer):
+    return {
+        "version": 1,
+        "scope": packet["scope"],
+        "revision": packet["revision"],
+        "policy": packet["policy"],
+        "preparation": packet["run"],
+        "pr": pr,
+        "round": reviewer,
+        "coverage": "full",
+    }
+
+
 def draft_rows(db):
     stopped = {}
     if db.execute(
@@ -199,9 +212,11 @@ def draft_rows(db):
             reason = attention or (note and note[0]) or retrying
             if reason and reason not in stopped.get(ref, []):
                 stopped.setdefault(ref, []).append(reason)
-    for row in db.execute("""SELECT c.*,p.packet,r.result AS review,d.result AS proposal,f.result AS repair
+    for row in db.execute("""SELECT c.*,p.packet,r.result AS review,d.result AS proposal,f.result AS repair,
+            a.ref AS advice_ref,a.binding AS advice_binding,a.result AS advice_result
             FROM claim c JOIN preparation p USING(ref)
             LEFT JOIN independent_review r USING(ref) LEFT JOIN review_display d USING(ref)
+            LEFT JOIN reconsideration a USING(ref)
             LEFT JOIN repair_round f USING(ref) ORDER BY c.rowid DESC"""):
         ref = row["ref"]
         grant = json.loads(row["authority"])
@@ -222,16 +237,7 @@ def draft_rows(db):
             or packet["status"] != "prepared"
         ):
             gaps.append("Reconcile the preparation with the assignment.")
-        binding = {
-            "version": 1,
-            "scope": scope,
-            "revision": rev,
-            "policy": policy,
-            "preparation": packet["run"],
-            "pr": snap["pr"],
-            "round": row["reviewer"],
-            "coverage": "full",
-        }
+        binding = review_binding(packet, snap["pr"], row["reviewer"])
         review, proposal, repair = (
             json.loads(row[k] or "{}") for k in ("review", "proposal", "repair")
         )
@@ -280,6 +286,16 @@ def draft_rows(db):
                     "Review covered " + rev["head"][:7] + ". Inspect the repair.",
                 ],
             }
+        if (
+            row["advice_ref"]
+            and row["phase"] == "pending"
+            and review.get("binding") == binding
+            and not gaps
+        ):
+            if not row["advice_result"]:
+                original["advice"] = ["Comparison pending."]
+            elif json.loads(row["advice_binding"]) == binding:
+                original["advice"] = json.loads(row["advice_result"])
         yield original
 
 
@@ -349,6 +365,8 @@ class Host:
                 ref TEXT PRIMARY KEY, packet TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS independent_review(
                 ref TEXT PRIMARY KEY, result TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS reconsideration(
+                ref TEXT PRIMARY KEY, lessons TEXT NOT NULL, binding TEXT, result TEXT)""")
             db.execute("""CREATE TABLE IF NOT EXISTS review_display(
                 ref TEXT PRIMARY KEY, result TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS repair_round(

@@ -21,8 +21,9 @@ from pathlib import Path
 import check_runner
 import deliver
 import independent_review
+import reconsider
 import stage_recovery as stages
-from delivery_guard import DraftPlan, Grant, Host, Snapshot, write
+from delivery_guard import DraftPlan, Grant, Host, Snapshot, review_binding, write
 from draft_preparation import require, revision
 
 NIX = Path.home() / "nix"
@@ -212,6 +213,7 @@ class Worker:
         inbox,
         github=GitHub,
         review=independent_review.native_review,
+        compare=reconsider.compare,
         invoke=stages.client,
         ready=readiness,
         tell=notify,
@@ -220,6 +222,7 @@ class Worker:
     ):
         self.host, self.rules, self.state, self.inbox = host, rules, state, inbox
         self.github, self.review, self.invoke = github, review, invoke
+        self.compare = compare
         self.ready, self.tell, self.check, self.pause = ready, tell, check, pause
         with write(host.path) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS delivery_job(
@@ -372,6 +375,11 @@ class Worker:
                 "INSERT OR REPLACE INTO delivery_job(ref,turn,spec) VALUES(?,?,?)",
                 (ref, turn, json.dumps(spec)),
             )
+            if "lessons" in request:
+                db.execute(
+                    "INSERT OR IGNORE INTO reconsideration(ref,lessons) VALUES(?,?)",
+                    (ref, json.dumps(reconsider.handoff(request["lessons"]))),
+                )
         verdict = self.host.claim(grant, snapshot)
         require(verdict in ("claimed", "resume"), f"claim refused: {verdict}")
         return f"Assigned {ref}. Its checks run next, then the draft is opened."
@@ -490,15 +498,105 @@ class Worker:
         for folder in self.state.glob("run.*"):
             shutil.rmtree(folder, ignore_errors=True)
         self.take_requests()
-        if not self.runnable():
-            return
-        if problem := self.ready(self.rules, self.state):
-            self.note(problem)
-            return
-        self.note(None)
-        for job in self.runnable():
-            self.attend(job)
-            self.take_requests()
+        jobs = self.runnable()
+        if jobs:
+            if problem := self.ready(self.rules, self.state):
+                self.note(problem)
+                return
+            self.note(None)
+            for job in jobs:
+                self.attend(job)
+                self.take_requests()
+        self.reconsider_drafts()
+
+    def reconsider_drafts(self):
+        """Finish delivery first. A lost comparison is never a reason to repeat a review."""
+        for item in self.rows(
+            """SELECT a.*, r.result AS review FROM reconsideration a
+            JOIN independent_review r USING(ref) JOIN delivery_job j USING(ref)
+            JOIN claim c USING(ref) WHERE j.outcome IS NOT NULL AND c.phase='pending'
+            AND a.result IS NULL"""
+        ):
+            ref = item["ref"]
+            review = json.loads(item["review"])
+            binding = review["binding"]
+            if item["binding"] is not None:
+                advice = ["Comparison interrupted. No recommendation."]
+            elif self.rows(
+                "UPDATE reconsideration SET binding=? WHERE ref=? AND binding IS NULL RETURNING ref",
+                json.dumps(binding),
+                ref,
+            ):
+                try:
+                    advice = self.compare_draft(
+                        ref, review, json.loads(item["lessons"])
+                    )
+                except Withdrawn:
+                    continue
+                except (
+                    OSError,
+                    subprocess.SubprocessError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                ):
+                    advice = ["Comparison unavailable. No recommendation."]
+            else:
+                continue
+            self.rows(
+                """UPDATE reconsideration SET result=? WHERE ref=? AND result IS NULL
+                AND EXISTS(SELECT 1 FROM claim WHERE ref=? AND phase='pending')""",
+                json.dumps(advice),
+                ref,
+                ref,
+            )
+
+    def compare_draft(self, ref, review, lessons):
+        row, grant, current = self.claim(ref)
+        packet = self.host.preparation(ref)
+        rev = packet["revision"]
+        if review["reviewer"] not in ("clear", "findings") or review.get("gaps"):
+            return ["Comparison skipped because the independent review is incomplete."]
+        if not lessons:
+            return ["Comparison skipped because the handoff needs three short lessons."]
+        require(
+            grant["scope"] == "draft"
+            and current.pr
+            and grant["plan"]["build"] == self.rules["sdlc"]
+            and current.repository in self.rules["repositories"]
+            and packet["status"] == "prepared"
+            and not packet.get("gaps")
+            and all(e["verdict"] == "Supported" for e in packet["evidence"])
+            and [e["condition"] for e in packet["evidence"]] == grant["conditions"]
+            and review["binding"]
+            == review_binding(packet, current.pr, row["reviewer"]),
+            "unverified comparison",
+        )
+        remote = self.github(
+            current.checkout, current.repository, current.branch, rev["baseBranch"]
+        )
+
+        def fresh():
+            back = remote.read(current.pr)
+            require(revision(current, rev["baseBranch"]) == rev, "stale comparison")
+            active, _, snapshot = self.claim(ref)
+            require(
+                active == row and snapshot == current and active["phase"] == "pending",
+                "assignment changed",
+            )
+            with write(self.host.path) as db:
+                require(
+                    self.host._draft_gate(
+                        db, ref, current, "request-review", None, back
+                    )
+                    is None,
+                    "draft changed",
+                )
+
+        fresh()
+        answer = self.compare(current.checkout, packet, review, lessons)
+        fresh()
+        return reconsider.lines(answer)
 
     def attend(self, job):
         ref = job["ref"]
@@ -700,7 +798,7 @@ class Worker:
             "findings": "The reviewer has findings.",
             "gap": "The review is incomplete.",
         }[review["reviewer"]]
-        return None, f"The draft is open and reviewed. {said}"
+        return None, f"The draft is open. {said}"
 
 
 def main():
