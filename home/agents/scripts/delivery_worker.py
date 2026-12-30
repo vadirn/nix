@@ -18,6 +18,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+import blockquote
 import check_runner
 import deliver
 import independent_review
@@ -31,7 +32,7 @@ POLICY = "home/agents/delivery/repositories.json"
 FIELDS = (
     "url,number,state,isDraft,baseRefName,baseRefOid,headRefName,headRefOid,title,body"
 )
-KINDS = {"fix", "behavior", "refactor", "visual"}
+KINDS = {"fix", "behavior", "refactor"}
 EXTRA = {"agreement", "recovery"}
 TOOLS = ("git", "gh", "codex", "trinket-next", "trinket-git-message")
 FRESH = 86400
@@ -407,8 +408,6 @@ class Worker:
             conditions.append(
                 {"text": item["text"], "kind": item["kind"], "extra": extra}
             )
-        names = [c["text"] for c in conditions]
-        require(names and len(set(names)) == len(names), "list each condition once")
         head = found["head"]
 
         def exists(path):
@@ -416,6 +415,14 @@ class Worker:
             return entry.startswith("100")
 
         checks = check_runner.plan(rules, request["tests"], exists)
+        names = {c["text"] for c in conditions}
+        if request.get("work") == blockquote.WORK:
+            conditions.extend(blockquote.CONDITIONS)
+            checks[blockquote.NAME] = {"rule": blockquote.RULE}
+        require(
+            conditions and len({c["text"] for c in conditions}) == len(conditions),
+            "list each condition once",
+        )
         for entry in checks.values():
             for proof in entry.get("proofs", []):
                 require(
@@ -434,13 +441,15 @@ class Worker:
                 part["files"] and set(part["files"]) <= set(found["paths"]),
                 "a guide part names a file this change does not touch",
             )
-        return {
+        spec = {
             "conditions": conditions,
             "exclusions": lines(request.get("exclusions", []), "exclusions"),
             "checks": checks,
             "install": rules.get("install"),
             "draft": draft,
         }
+        blockquote.validate(request.get("work"), rules, spec)
+        return spec
 
     def make_room(self, snapshot, principal, turn, ref):
         """One author may correct an unpublished assignment. A withdrawn one needs new words."""
@@ -637,6 +646,11 @@ class Worker:
         require(
             grant["plan"]["build"] == self.rules["sdlc"],
             "the approved sdlc build changed since this was assigned",
+        )
+        blockquote.validate(
+            grant.get("work"),
+            self.rules["repositories"].get(current.repository, {}),
+            spec,
         )
         self.settle_checks(job, spec, actor, current, base_branch)
         remote = self.github(

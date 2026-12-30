@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
+import blockquote
 from draft_preparation import require
 
 TOOLS = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -25,7 +26,6 @@ METHODS = {
     "boundary",
     "neighbor",
     "comparison",
-    "render",
     "agreement",
     "recovery",
 }
@@ -204,9 +204,16 @@ def once(checkout, revision, rule, install, file, carry, head, state):
             subprocess.run(["/bin/cp", "-cRp", tree, fresh], check=True, timeout=300)
             tree = fresh
         report = room / "report.xml"
+        if rule == blockquote.RULE:
+            require(tree.resolve() == tree, "Expected a fresh visual checkout")
+            with (tree / "crux-visual.ts").open("xb") as fixture:
+                fixture.write((blockquote.HERE / "fixture.ts").read_bytes())
         code, output = contained(
             room, command_for(rule, file, report), tree, rule.get("seconds", 600)
         )
+        if rule == blockquote.RULE:
+            require(code == 0, "Could not render the Crux item. " + output[-300:])
+            return {"code": code, "page": blockquote.page(room)}
         if code is None:
             return {"error": "The check ran out of time."}
         run = {"code": code, "output": output}
@@ -261,7 +268,14 @@ def run(checkout, revision, entry, install, key, state):
     started = time.time()
     unfinished = False
     try:
+        require(
+            all(p["method"] in METHODS for p in proofs), "Unsupported test evidence"
+        )
         tip = once(checkout, head, *args)
+        if rule == blockquote.RULE:
+            tip["version"], tip["renders"] = blockquote.inspect(
+                tip["page"], head, state, TOOLS
+            )
         base = (
             once(checkout, merge_base, *args)
             if any(p["method"] in ON_BASE for p in proofs) and "error" not in tip
@@ -275,6 +289,14 @@ def run(checkout, revision, entry, install, key, state):
     passed = "error" not in tip and tip["code"] == 0
     if "error" in tip:
         notes.append(tip["error"])
+    elif "renders" in tip:
+        seen = tip["renders"]
+        executed = len(seen)
+        failed = [p["input"] for p in seen if p["outcome"] != "supported"]
+        passed = not failed
+        notes.append(f"Chromium {tip['version']} checked {executed} quotations.")
+        if failed:
+            notes.append("Failed " + ", ".join(failed) + ".")
     elif "tests" in tip:
         states = [state for state, _ in tip["tests"].values()]
         executed = sum(s in ("passed", "failed", "crashed") for s in states)
@@ -291,7 +313,7 @@ def run(checkout, revision, entry, install, key, state):
     else:
         executed = 1
         notes.append("The command succeeded." if passed else "The command failed.")
-    if not passed and "error" not in tip and "tests" not in tip:
+    if not passed and "output" in tip and "tests" not in tip:
         notes.append(tip["output"][-300:])
     if rule.get("note"):
         notes.append(rule["note"])
@@ -319,7 +341,10 @@ def plan(rules, tests, exists):
     for test in tests:
         name, file = test.get("check"), test.get("file")
         rule = rules["checks"].get(name)
-        require(rule and not rule.get("always"), f"no approved check called {name}")
+        require(
+            rule and rule.get("files") and not rule.get("always"),
+            f"no approved check called {name}",
+        )
         carry = test.get("carry", [])
         for path in [file, *carry]:
             require(

@@ -4,13 +4,25 @@
     "vadirn/crux": {
       "install": ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
       "checks": {
+        "blockquotes": {
+          "run": ["bun", "./crux-visual.ts"],
+          "visual": "CRUX-36"
+        },
         "types": {
           "run": ["bun", "run", "check"],
           "always": true,
           "note": "The full suite runs in CI, not here."
         },
         "tests": {
-          "run": ["bun", "test", "--reporter", "junit", "--reporter-outfile", "{report}", "./{file}"],
+          "run": [
+            "bun",
+            "test",
+            "--reporter",
+            "junit",
+            "--reporter-outfile",
+            "{report}",
+            "./{file}"
+          ],
           "always": false,
           "files": ["test/*.test.ts", "test/harness.ts", "test/fixtures/*"]
         }
