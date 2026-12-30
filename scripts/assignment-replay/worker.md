@@ -20,7 +20,9 @@ Each check gets a fresh copy of one commit. `assertion-red` and `comparison` als
 
 For `CRUX-36` the worker adds one check with four separate conditions. It renders a synthetic item through Crux's Markdown and Svelte code in the usual offline check sandbox. Only a bounded static page with inline styles and fonts leaves that copy. After the worker discards the copy, its own Playwright installation opens the page in sandboxed Chromium. Each theme gets a fresh offline context with page scripts, service workers and requests disabled. No app server runs.
 
-The [inspector](../../home/agents/delivery/blockquote/inspect.mjs) measures a quotation between two aligned paragraphs in the body and a log entry at 700 × 450. Each needs at least 8 px of indent and a line with at least 3 to 1 contrast along 90% of its sampled height. The inspector also checks that the text fits and that pixels contrast with the background across at least a fifth of each text span. These thresholds apply to this fixture and its typeface.
+The [inspector](../../home/agents/delivery/blockquote/inspect.mjs) measures a quotation between two aligned paragraphs in the body and a log entry at 700 × 450. Each needs at least 8 px of indent. The line must contrast with both the page and the quotation fill by at least 3 to 1 along 90% of its sampled height.
+
+To measure the text against its own background, the inspector takes a second screenshot with the letters hidden. It compares the same pixels in both images and keeps only the original. The text must fit, and the letters must change pixels by at least 3 to 1 across a fifth of each text span. These thresholds apply to this fixture and its typeface.
 
 Missing markup, fonts or screenshots leave the check unfinished. A rendered page that misses the thresholds fails the check. The worker binds each observation to the checked commit. Its receipt names two private screenshots under `~/Library/Application Support/Deliver/renders` by their SHA-256 digests. It uploads neither image.
 

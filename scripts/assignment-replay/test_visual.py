@@ -191,6 +191,10 @@ class Measurements(unittest.TestCase):
 class Trial(unittest.TestCase):
     base = "a95a483db5c855fd8eb14a8a63eb2ebfca2bc533"
     mark = ".markdown blockquote { border-inline-start: 3px solid var(--muted); padding-inline-start: calc(3 * var(--rhythm)); }"
+    filled = (
+        mark
+        + ".markdown blockquote {background: var(--ink); color: var(--ground); border-color: #777;}"
+    )
 
     def prepare(self, request):
         store = Path.home() / "Library/Application Support/Solo/packages/sdlc"
@@ -286,6 +290,27 @@ class Trial(unittest.TestCase):
             self.assertEqual(self.prepare(request)["status"], "blocked")
         github.return_value.push.assert_not_called()
         github.return_value.publish.assert_not_called()
+        return {p["input"]: p for p in proof}
+
+    def test_dark_log_with_invisible_text_blocks_the_draft(self):
+        css = (
+            self.filled
+            + "@media (prefers-color-scheme: dark) {article.entry .markdown blockquote {color: var(--ink);}}"
+        )
+        with TemporaryDirectory() as root:
+            proof = self.trial(Path(root), "invisible-log", css, {"log/dark"})
+            self.assertIn("failed visible ·", proof["log/dark"]["detail"])
+
+    def test_a_solid_fill_cannot_stand_in_for_the_line(self):
+        css = self.filled + ".markdown blockquote {border-color: transparent;}"
+        with TemporaryDirectory() as root:
+            proof = self.trial(Path(root), "no-line", css, CELLS)
+            for row in proof.values():
+                self.assertIn("failed contrast ·", row["detail"])
+
+    def test_readable_quotes_with_a_line_on_a_colored_fill_pass(self):
+        with TemporaryDirectory() as root:
+            self.trial(Path(root), "readable", self.filled, set())
 
     def test_worker_to_installed_preparation(self):
         with TemporaryDirectory() as root:
