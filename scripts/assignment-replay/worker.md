@@ -18,7 +18,16 @@ Each check gets a fresh copy of one commit. `assertion-red` and `comparison` als
 
 ## Visual checks for Crux
 
-For `CRUX-36` the worker adds one check with four separate conditions. It renders a synthetic item through Crux's Markdown and Svelte code in the usual offline check sandbox. Only a bounded static page with inline styles and fonts leaves that copy. After the worker discards the copy, its own Playwright installation opens the page in sandboxed Chromium. Each theme gets a fresh offline context with page scripts, service workers and requests disabled. No app server runs.
+The [Crux policy](../../home/agents/delivery/repositories.json) selects `crux.markdown.blockquotes` for `CRUX-36` or for a change to any of these files.
+
+- `src/lib/markdown.ts` renders Markdown.
+- `src/routes/i/[ref]/+page.svelte` displays the item body.
+- `src/lib/components/Emissions.svelte` displays the log.
+- `src/app.css` styles both views. Any change to this file runs the check.
+
+The worker compares committed paths with the merge base of the immediate parent and includes both sides of renames. It runs the check once even when several paths and the work reference match. A test-only change on top of a styling branch skips the browser. Keep the actual ticket on each assignment. The worker checks the current selection again on resume.
+
+The check adds four separate conditions. It renders a synthetic item through Crux's Markdown and Svelte code in the usual offline check sandbox. Only a bounded static page with inline styles and fonts leaves that copy. After the worker discards the copy, its own Playwright installation opens the page in sandboxed Chromium. Each theme gets a fresh offline context with page scripts, service workers and requests disabled. No app server runs.
 
 The [inspector](../../home/agents/delivery/blockquote/inspect.mjs) measures a quotation between two aligned paragraphs in the body and a log entry at 700 × 450. Each needs at least 8 px of indent. The line must contrast with both the page and the quotation fill by at least 3 to 1 along 90% of its sampled height.
 

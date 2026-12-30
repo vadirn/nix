@@ -3,10 +3,21 @@
   "repositories": {
     "vadirn/crux": {
       "install": ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
+      "visualTriggers": {
+        "crux.markdown.blockquotes": {
+          "work": ["CRUX-36"],
+          "paths": [
+            "src/app.css",
+            "src/lib/markdown.ts",
+            "src/routes/i/[ref]/+page.svelte",
+            "src/lib/components/Emissions.svelte"
+          ]
+        }
+      },
       "checks": {
         "blockquotes": {
           "run": ["bun", "./crux-visual.ts"],
-          "visual": "CRUX-36"
+          "visual": "crux.markdown.blockquotes"
         },
         "types": {
           "run": ["bun", "run", "check"],

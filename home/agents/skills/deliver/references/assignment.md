@@ -51,7 +51,9 @@ Commit the change, fetch the parent branch, then save a file like this and run `
 - **`carry`** lists other test files the old source needs, such as a changed helper.
 - **`work`** selects any required visual check. Include the work reference whenever you have one. **`exclusions`** can be left out.
 
-For Crux quotation styling, set `"work": "CRUX-36"`. Use `"conditions": []` and `"tests": []` when the visual change is the whole assignment. Include the usual conditions and tests for any other agreed behavior. The worker checks types and adds four observations of its own. It looks for a visible line and indented quotation in the item body and a log entry, each in light and dark mode. Leave the browser command, measurements and screenshots to the worker.
+For Crux quotation styling, keep the actual work reference. The worker selects `crux.markdown.blockquotes` for `CRUX-36` and for later changes to the stylesheet, Markdown renderer, item page or log component. It checks the item body and a log entry in light and dark mode. A later assignment can trigger the check without any ticket.
+
+Use `"conditions": []` and `"tests": []` when the quotation check covers the whole assignment. Include the usual conditions and tests for any other agreed behavior. Leave the browser command, measurements and screenshots to the worker.
 
 For a different visual change, stop before assignment and report which render is missing. A passing unit test cannot establish a visual result.
 

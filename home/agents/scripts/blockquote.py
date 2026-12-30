@@ -1,4 +1,4 @@
-"""CRUX-36. Only the worker's offline browser can attest to these four renders."""
+"""Only the worker's offline browser can attest to these four quotation views."""
 
 import hashlib
 import json
@@ -13,9 +13,9 @@ from draft_preparation import require
 
 HERE = Path(__file__).resolve().parents[1] / "delivery/blockquote"
 ASSETS = ("fixture.ts", "inspect.mjs", "package.json", "bun.lock")
-WORK = "CRUX-36"
+ID = "crux.markdown.blockquotes"
 NAME = "blockquotes"
-RULE = {"run": ["bun", "./crux-visual.ts"], "visual": WORK}
+RULE = {"run": ["bun", "./crux-visual.ts"], "visual": ID}
 CASES = {
     f"{surface}/{scheme}": f"A visible line and indent distinguish quoted text in the {place} in {scheme} mode"
     for scheme in ("light", "dark")

@@ -327,12 +327,12 @@ class Worker:
         found = revision(snapshot, base_branch)
         require(found["paths"], "nothing to deliver")
 
-        spec = self.specification(request, rules, found, checkout)
-        digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
         work = request.get("work")
         require(
             work is None or re.fullmatch(r"[A-Z]+-[A-Z0-9]+", work), "wrong work item"
         )
+        spec = self.specification(request, rules, found, checkout)
+        digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
         ref = (
             f"{work or branch.split('/')[-1]}-"
             + (
@@ -358,13 +358,14 @@ class Worker:
             ),
         )
         for job in self.rows(
-            """SELECT j.*,c.binding FROM delivery_job j JOIN claim c USING(ref)
+            """SELECT j.*,c.binding,c.authority FROM delivery_job j JOIN claim c USING(ref)
             WHERE c.phase!='cancelled'"""
         ):
             bound = json.loads(job["binding"]) | {"pr": None}
             again = job["attention"] and job["turn"] != turn
             if (
                 bound == asdict(snapshot)
+                and json.loads(job["authority"]).get("work") == work
                 and json.loads(job["spec"]) == spec
                 and not again
             ):
@@ -416,7 +417,11 @@ class Worker:
 
         checks = check_runner.plan(rules, request["tests"], exists)
         names = {c["text"] for c in conditions}
-        visual_checks.add(request.get("work"), conditions, checks)
+        required = visual_checks.plan(
+            request.get("work"), rules, str(checkout), found["base"], head
+        )
+        conditions.extend(required["conditions"])
+        checks.update(required["checks"])
         require(
             conditions and len({c["text"] for c in conditions}) == len(conditions),
             "list each condition once",
@@ -446,7 +451,7 @@ class Worker:
             "install": rules.get("install"),
             "draft": draft,
         }
-        visual_checks.validate(request.get("work"), rules, spec)
+        visual_checks.validate(required, spec)
         return spec
 
     def make_room(self, snapshot, principal, turn, ref):
@@ -640,11 +645,14 @@ class Worker:
     def confirm(self, ref, spec):
         """Reject withdrawals and stale evidence before relying on a saved check."""
         _, grant, current = self.claim(ref)
-        visual_checks.validate(
+        required = visual_checks.plan(
             grant.get("work"),
             self.rules["repositories"].get(current.repository, {}),
-            spec,
+            current.checkout,
+            current.base,
+            current.head,
         )
+        visual_checks.validate(required, spec)
 
     def advance(self, job):
         ref, spec = job["ref"], json.loads(job["spec"])

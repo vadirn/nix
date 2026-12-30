@@ -2,13 +2,29 @@
 
 import hashlib
 import json
+import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 import blockquote
 from draft_preparation import require
 
-CHECKS = {blockquote.WORK: blockquote}
+CHECKS = {blockquote.ID: blockquote}
 NAMES = {check.NAME for check in CHECKS.values()}
+POLICY = Path(__file__).resolve().parents[1] / "delivery/repositories.json"
+
+
+def required_work():
+    """An older merged policy cannot silently drop a known assignment's requirement."""
+    return {
+        work: key
+        for repo in json.loads(POLICY.read_text())["repositories"].values()
+        for key, trigger in repo.get("visualTriggers", {}).items()
+        for work in trigger["work"]
+    }
+
+
+REQUIRED = required_work()
 
 
 def sources(check):
@@ -44,15 +60,50 @@ def entry(check):
     return {"rule": check.RULE, "checker": digest}
 
 
-def add(work, conditions, checks):
-    if check := CHECKS.get(work):
+@lru_cache(maxsize=32)
+def changed(checkout, base, head):
+    """Both sides of a rename matter. Only the two pinned commits define the diff."""
+    paths = subprocess.check_output(
+        [
+            "git",
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            f"{base}...{head}",
+        ],
+        cwd=checkout,
+        timeout=10,
+    )
+    return frozenset(paths.decode().split("\0")) - {""}
+
+
+def plan(work, rules, checkout, base, head):
+    """Select each approved check once, even when both the ticket and paths match."""
+    triggers = rules.get("visualTriggers", {})
+    if work in REQUIRED:
+        require(
+            work in triggers.get(REQUIRED[work], {}).get("work", []),
+            f"No approved {work} visual check for this repository",
+        )
+    conditions, checks = [], {}
+    for key, trigger in triggers.items():
+        assigned = work in trigger["work"]
+        if not assigned and changed(checkout, base, head).isdisjoint(trigger["paths"]):
+            continue
+        check = CHECKS.get(key)
+        require(
+            check and rules.get("checks", {}).get(check.NAME) == check.RULE,
+            f"No approved {work if assigned else key} visual check for this repository",
+        )
         conditions.extend(check.CONDITIONS)
         checks[check.NAME] = entry(check)
+    return {"checks": checks, "conditions": conditions, "install": rules.get("install")}
 
 
-def validate(work, rules, spec):
-    """Reconstruct the required check even when the saved plan predates it."""
-    selected = CHECKS.get(work)
+def validate(required, spec):
+    """Compare saved results against today's policy, including newly required checks."""
     visual = [c for c in spec["conditions"] if c["kind"] == "visual"]
     checks = {}
     for name, saved in spec["checks"].items():
@@ -62,15 +113,9 @@ def validate(work, rules, spec):
         )
         if "visual" in saved.get("rule", {}) or name in NAMES:
             checks[name] = saved
-    if not selected:
-        require(not visual and not checks, "Unsupported visual assignment")
-        return
     require(
-        rules.get("checks", {}).get(selected.NAME) == selected.RULE
-        and rules.get("install") == spec["install"],
-        f"No approved {work} visual check for this repository",
-    )
-    require(
-        visual == selected.CONDITIONS and checks == {selected.NAME: entry(selected)},
-        f"Reassign {work}. The visual checker or its conditions changed",
+        visual == required["conditions"]
+        and checks == required["checks"]
+        and (not checks or spec["install"] == required["install"]),
+        "Reassign this work. The required visual checks or their conditions changed",
     )

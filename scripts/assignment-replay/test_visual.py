@@ -33,6 +33,9 @@ class Assign(unittest.TestCase):
         w.setUp()
         self.addCleanup(w.doCleanups)
         w.rules = deepcopy(test_worker.RULES)
+        w.rules["repositories"]["demo/app"]["visualTriggers"] = deepcopy(
+            CRUX["visualTriggers"]
+        )
         self.checks = w.rules["repositories"]["demo/app"]["checks"]
         self.checks["blockquotes"] = CRUX["checks"]["blockquotes"]
         w.problem = "paused"
@@ -136,7 +139,110 @@ class Assign(unittest.TestCase):
         self.assertEqual(len(w.checked), 2)
         self.assertEqual((w.github.pushed, w.github.created), (0, 0))
 
-    def test_only_the_work_item_adds_four_distinct_visual_claims(self):
+    def test_later_markdown_change_selects_quotes_without_the_original_ticket(self):
+        w = self.w
+        (w.c.tree / "src/lib").mkdir(parents=True)
+        w.c.commit("src/lib/markdown.ts", "changed renderer")
+        response = w.ask(work="CRUX-999")
+        self.assertTrue(response["accepted"], response["answer"])
+        spec = json.loads(w.job()["spec"])
+        self.assertIn("blockquotes", spec["checks"])
+        self.assertEqual(
+            spec["checks"]["blockquotes"]["rule"]["visual"], "crux.markdown.blockquotes"
+        )
+        self.assertIn("tests test_name.py", spec["checks"])
+        self.assertEqual(
+            [c["kind"] for c in spec["conditions"]], ["fix"] + ["visual"] * 4
+        )
+        self.assertEqual(json.loads(w.claims()[0]["authority"])["work"], "CRUX-999")
+
+    def test_each_exact_path_works_without_a_ticket_and_combined_matches_run_once(self):
+        w = self.w
+        rules = w.rules["repositories"]["demo/app"]
+        paths = [
+            "src/app.css",
+            "src/lib/markdown.ts",
+            "src/lib/components/Emissions.svelte",
+            "src/routes/i/[ref]/+page.svelte",
+        ]
+        for path in paths:
+            with self.subTest(path):
+                (w.c.tree / path).parent.mkdir(parents=True, exist_ok=True)
+                before = w.c.git("rev-parse", "HEAD")
+                after = w.c.commit(path, "render")
+                plan = visual_checks.plan(None, rules, w.c.tree, before, after)
+                self.assertEqual(list(plan["checks"]), ["blockquotes"])
+                self.assertEqual(len(plan["conditions"]), 4)
+        self.assertTrue(w.ask(work="CRUX-36", conditions=[], tests=[])["accepted"])
+        self.assertEqual(len(json.loads(w.job()["spec"])["conditions"]), 4)
+        self.assertEqual(len(Host(w.path).checks(w.job()["ref"])), 2)
+
+    def test_stacked_child_skips_parent_styles_and_test_only_changes(self):
+        w = self.w
+        (w.c.tree / "src").mkdir()
+        parent = w.c.commit("src/app.css", "parent styles")
+        w.c.git("update-ref", "refs/remotes/origin/feat/parent", parent)
+        w.github.tip = parent
+        (w.c.tree / "test").mkdir()
+        w.c.commit("test/markdown.test.ts", "test only")
+        draft = deepcopy(w.request()["draft"])
+        draft["parts"][0]["files"] = ["test/markdown.test.ts"]
+        response = w.ask(work="CRUX-280", draft=draft)
+        self.assertTrue(response["accepted"], response["answer"])
+        self.assertNotIn("blockquotes", json.loads(w.job()["spec"])["checks"])
+
+    def test_same_checker_at_the_same_tip_does_not_reuse_another_ticket(self):
+        w = self.w
+        (w.c.tree / "src").mkdir()
+        w.c.commit("src/app.css", "styles")
+        self.assertTrue(w.ask(work="CRUX-36")["accepted"])
+        original = w.job()["ref"]
+        self.assertTrue(w.ask(work="CRUX-999")["accepted"])
+        self.assertNotEqual(w.job()["ref"], original)
+        self.assertEqual(
+            [
+                json.loads(c["authority"])["work"]
+                for c in w.claims()
+                if c["phase"] != "cancelled"
+            ],
+            ["CRUX-999"],
+        )
+        self.assertIn("Already assigned", w.ask(work="CRUX-999")["answer"])
+
+    def test_moving_the_renderer_away_still_selects_the_check(self):
+        w = self.w
+        (w.c.tree / "src/lib").mkdir(parents=True)
+        parent = w.c.commit("src/lib/markdown.ts", "render")
+        w.c.git("mv", "src/lib/markdown.ts", "src/lib/other.ts")
+        w.c.git("commit", "-qm", "move the renderer")
+        head = w.c.git("rev-parse", "HEAD")
+        plan = visual_checks.plan(None, CRUX, w.c.tree, parent, head)
+        self.assertIn("blockquotes", plan["checks"])
+
+    def test_new_path_requirement_blocks_an_already_assigned_draft(self):
+        w = self.w
+        (w.c.tree / "src").mkdir()
+        w.c.commit("src/app.css", "styles")
+        rules = w.rules["repositories"]["demo/app"]
+        triggers = rules.pop("visualTriggers")
+        self.assertTrue(w.ask()["accepted"])
+        self.assertNotIn("blockquotes", json.loads(w.job()["spec"])["checks"])
+        rules["visualTriggers"] = triggers
+        w.problem = None
+        w.go()
+        self.assertIn("Reassign", w.job()["attention"])
+        self.assertFalse(w.checked)
+        self.assertEqual((w.github.pushed, w.github.created), (0, 0))
+
+    def test_same_paths_in_another_repository_do_not_select_crux_checks(self):
+        w = self.w
+        w.rules = test_worker.RULES
+        (w.c.tree / "src").mkdir()
+        w.c.commit("src/app.css", "styles")
+        self.assertTrue(w.ask()["accepted"])
+        self.assertNotIn("blockquotes", json.loads(w.job()["spec"])["checks"])
+
+    def test_the_original_work_item_alone_adds_four_distinct_visual_claims(self):
         w = self.w
         response = w.ask(work="CRUX-36", conditions=[], tests=[])
         self.assertTrue(response["accepted"], response["answer"])
@@ -164,6 +270,8 @@ class Assign(unittest.TestCase):
     def test_an_old_policy_cannot_silently_skip_visual_verification(self):
         del self.checks["blockquotes"]
         self.assertIn("No approved CRUX-36", self.w.ask(work="CRUX-36")["answer"])
+        del self.w.rules["repositories"]["demo/app"]["visualTriggers"]
+        self.assertIn("No approved CRUX-36", self.w.ask(work="CRUX-36")["answer"])
         self.assertFalse(self.w.claims())
 
     def test_the_author_cannot_choose_a_render_method_or_a_browser_command(self):
@@ -184,22 +292,20 @@ class Assign(unittest.TestCase):
     def test_legacy_render_plans_stop_even_on_resume(self):
         self.w.ask(work="CRUX-36", conditions=[], tests=[])
         unversioned = json.loads(self.w.job()["spec"])
+        required = deepcopy(unversioned)
+        del required["checks"]["types"]
         del unversioned["checks"]["blockquotes"]["checker"]
         with self.assertRaisesRegex(ValueError, "Reassign"):
-            visual_checks.validate(
-                "CRUX-36", self.w.rules["repositories"]["demo/app"], unversioned
-            )
+            visual_checks.validate(required, unversioned)
         legacy = {
             "checks": {"old": {"proofs": [{"method": "render"}]}},
             "conditions": [],
         }
         with self.assertRaisesRegex(ValueError, "browser"):
-            visual_checks.validate(None, CRUX, legacy)
+            visual_checks.validate(required, legacy)
         with self.assertRaisesRegex(ValueError, "Reassign"):
             visual_checks.validate(
-                "CRUX-36",
-                CRUX,
-                {"checks": {}, "conditions": [], "install": CRUX["install"]},
+                required, {"checks": {}, "conditions": [], "install": CRUX["install"]}
             )
 
 
@@ -318,7 +424,7 @@ class Trial(unittest.TestCase):
         )
         return json.loads(json.loads(output)["writes"][0]["body"])
 
-    def trial(self, root, variant, css, expected):
+    def trial(self, root, variant, css, expected, *, work="CRUX-36"):
         c = test_preparation.Preparation()
         c.tree = root / variant
         runner.copy(os.environ["CRUX_VISUAL_TRIAL"], self.base, c.tree)
@@ -347,7 +453,7 @@ class Trial(unittest.TestCase):
             {
                 "checkout": str(c.tree),
                 "base_branch": "main",
-                "work": "CRUX-36",
+                "work": work,
                 "conditions": [],
                 "tests": [],
                 "draft": draft,
@@ -358,8 +464,8 @@ class Trial(unittest.TestCase):
         job = w.rows("SELECT * FROM delivery_job")[0]
         ref = job["ref"]
         _, grant, current = w.claim(ref)
+        self.assertEqual(grant["work"], work)
         spec = json.loads(job["spec"])
-        visual_checks.validate(grant["work"], CRUX, spec)
         w.settle_checks(job, spec, "author", current, "main")
         w.check = Mock(side_effect=AssertionError("settled check repeated"))
         w.settle_checks(job, spec, "author", current, "main")
@@ -414,13 +520,13 @@ class Trial(unittest.TestCase):
     def test_a_solid_fill_cannot_stand_in_for_the_line(self):
         css = self.filled + ".markdown blockquote {border-color: transparent;}"
         with TemporaryDirectory() as root:
-            proof = self.trial(Path(root), "no-line", css, CELLS)
+            proof = self.trial(Path(root), "no-line", css, CELLS, work="CRUX-999")
             for row in proof.values():
                 self.assertIn("failed contrast ·", row["detail"])
 
     def test_readable_quotes_with_a_line_on_a_colored_fill_pass(self):
         with TemporaryDirectory() as root:
-            self.trial(Path(root), "readable", self.filled, set())
+            self.trial(Path(root), "readable", self.filled, set(), work=None)
 
     def test_worker_to_installed_preparation(self):
         with TemporaryDirectory() as root:
