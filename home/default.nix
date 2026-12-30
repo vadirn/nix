@@ -154,6 +154,7 @@
       imports = [
         ./zsh.nix
         ./cargo.nix
+        ./ci-runners.nix
         ./tmux.nix
         ./git.nix
         ./starship.nix
