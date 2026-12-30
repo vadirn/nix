@@ -153,6 +153,7 @@
 
       imports = [
         ./zsh.nix
+        ./cargo.nix
         ./tmux.nix
         ./git.nix
         ./starship.nix
