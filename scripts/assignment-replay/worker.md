@@ -1,6 +1,6 @@
 # Deliver a draft with no chat open
 
-The delivery worker is a background job on vdrn-studio. Claude Code or Codex hands it a committed change with `deliver assign`. It runs the checks, opens one draft PR, has it reviewed once and stops. It never merges and never edits code.
+The delivery worker is a background job on vdrn-studio. Claude Code or Codex hands it a committed change with `~/.local/bin/deliver assign`. It runs the checks, opens one draft PR and gets one independent review. When the author includes implementation lessons, it also compares the verified design with a fresh alternative. It never merges or edits code.
 
 launchd starts it at login, when a request arrives and every five minutes. Each pass takes a lock, does what can be done and exits. The Trinket daemon announces no finished run, so the worker looks instead.
 
@@ -15,6 +15,16 @@ Assignments follow [this format](../../home/agents/skills/deliver/references/ass
 ## How a check runs
 
 Each check gets a fresh copy of one commit. `assertion-red` and `comparison` also run on the merge base, with the test files carried over. The macOS sandbox lets the command read the system and its copy, write only its copy and use no network. It can still see that a file outside exists, and its size, but not read it. Dependencies install in an earlier step that can reach the web over HTTPS, but nothing on this Mac and not the home folder. The check then runs on fresh copies of the files, so nothing that step left running can read them. Only an `AssertionError` counts as failing for the right reason. The `input` text is the author's word: the runner cannot see what a test passes in.
+
+## Design advice
+
+The author records three short observations in `lessons` before leaving the chat. The worker stores them in the private delivery database, separate from the draft text, verification and independent review. Older assignments without this field keep their original behavior.
+
+After the independent review finishes, the worker records the delivery outcome. A separate read-only Codex turn receives the observations, the diff against the immediate parent, named test evidence, guide questions and review findings. It has no shell or web search. It compares the designs against the same cases and names what it adds beyond the review.
+
+Bloody PRs shows the recommendation beside the matching draft. Open **View evidence** for the reasoning and the next case to test. A recommendation leaves readiness and repair permissions unchanged. If you approve a replacement, verify and review the new revision again.
+
+The worker checks the local revision and the open draft before and after the comparison. A withdrawal discards late advice. The worker reserves the comparison once and records an interruption if the process dies after reservation. A review gap, invalid lessons, input over 96,000 bytes, a timeout after 120 seconds or an invalid answer leaves an explanation in place of a recommendation. None starts a second review.
 
 ## When it waits
 

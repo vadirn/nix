@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import draft_preparation as prep
-from delivery_guard import checkout_id, encode, write
+from delivery_guard import checkout_id, encode, review_binding, write
 from draft_preparation import require
 from independent_review import review_receipt
 
@@ -250,13 +250,8 @@ def publish_once(host, row, actor, current, packet, readback, publish, directory
             host._draft_gate(db, ref, current, "request-review", None, back) is None,
             "draft mismatch",
         )
-        binding = {name: packet[name] for name in ("scope", "revision", "policy")}
-        binding.update(
-            version=1,
-            pr=current.pr,
-            preparation=packet["run"],
-            coverage="full",
-            round=identity(ref, current, packet["policy"], "plan"),
+        binding = review_binding(
+            packet, current.pr, identity(ref, current, packet["policy"], "plan")
         )
         key = remember(db, ref, current, "plan", binding | {"stage": "plan"})
         db.execute(

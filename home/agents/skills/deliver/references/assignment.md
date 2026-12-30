@@ -7,6 +7,11 @@ Commit the change, fetch the parent branch, then save a file like this and run `
   "checkout": "/path/to/the/worktree",
   "base_branch": "main",
   "work": "CRUX-280",
+  "lessons": {
+    "surprise": "The renderer already escapes inline HTML in paragraphs.",
+    "discarded": "Changing the renderer would exceed the test-only scope.",
+    "assumption": "A passing paragraph test alone does not cover nested blocks."
+  },
   "conditions": [
     { "text": "Raw HTML in a list item comes out as text", "kind": "behavior" }
   ],
@@ -40,6 +45,7 @@ Commit the change, fetch the parent branch, then save a file like this and run `
 }
 ```
 
+- **`lessons`** records what surprised you, which approach you discarded and why, and which assumption changed. Use one factual line each, up to 600 characters. Say “None” where appropriate. Omit secrets, chat excerpts and private personal details. The worker saves these locally and sends them to Codex for design advice after the independent review.
 - **`kind`** decides the evidence. A `fix` needs `assertion-red` and `tip` on the same test and input. A `behavior` needs `boundary` and `neighbor`. A `refactor` needs `comparison`, a `visual` needs `render`.
 - **`test`** is the full name in the JUnit report. A test in a `describe` block reads `block > test`.
 - **`carry`** lists other test files the old source needs, such as a changed helper.

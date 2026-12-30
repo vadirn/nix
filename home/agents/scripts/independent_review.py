@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from delivery_guard import checkout_id, encode, write
+from delivery_guard import checkout_id, encode, review_binding, write
 from draft_preparation import require, revision, run_sdlc
 
 
@@ -68,6 +68,40 @@ def reviewed_output(events, answer, diff, head):
         "status": "complete",
         "readOnly": True,
     }
+
+
+def read_only_codex(binary):
+    args = [
+        binary,
+        "exec",
+        "--ephemeral",
+        "--sandbox",
+        "read-only",
+        "--ignore-user-config",
+        "--json",
+        "-c",
+        'approval_policy="never"',
+        "-c",
+        'web_search="disabled"',
+        "-c",
+        "allow_login_shell=false",
+        "-c",
+        "project_doc_max_bytes=0",
+        "-c",
+        'model_reasoning_effort="medium"',
+        "-c",
+        'shell_environment_policy.inherit="none"',
+    ]
+    for feature in (
+        "plugins",
+        "apps",
+        "multi_agent",
+        "hooks",
+        "memories",
+        "shell_snapshot",
+    ):
+        args.extend(["--disable", feature])
+    return args
 
 
 def native_review(checkout, plan):
@@ -134,36 +168,7 @@ def native_review(checkout, plan):
             + plan["prompt"]
         )
         answer = home / "answer"
-        args = [
-            binary,
-            "exec",
-            "--ephemeral",
-            "--sandbox",
-            "read-only",
-            "--ignore-user-config",
-            "--json",
-            "-c",
-            'approval_policy="never"',
-            "-c",
-            'web_search="disabled"',
-            "-c",
-            "allow_login_shell=false",
-            "-c",
-            "project_doc_max_bytes=0",
-            "-c",
-            'model_reasoning_effort="medium"',
-            "-c",
-            'shell_environment_policy.inherit="none"',
-        ]
-        for feature in (
-            "plugins",
-            "apps",
-            "multi_agent",
-            "hooks",
-            "memories",
-            "shell_snapshot",
-        ):
-            args.extend(["--disable", feature])
+        args = read_only_codex(binary)
         for key, value in env.items():
             args.extend(
                 ["-c", "shell_environment_policy.set." + key + "=" + json.dumps(value)]
@@ -300,10 +305,7 @@ def review(host, ref, actor, current, readback, *, host_allowed):
         readback=back,
     )
     require(decision == "admit", decision)
-    binding = {key: packet[key] for key in ("scope", "revision", "policy", "pr")}
-    binding.update(
-        version=1, round=invocation, preparation=packet["run"], coverage="full"
-    )
+    binding = review_binding(packet, current.pr, invocation)
     reports = [
         {
             "producer": "guide",
