@@ -26,6 +26,8 @@ To measure the text against its own background, the inspector takes a second scr
 
 Missing markup, fonts or screenshots leave the check unfinished. A rendered page that misses the thresholds fails the check. The worker binds each observation to the checked commit. Its receipt names two private screenshots under `~/Library/Application Support/Deliver/renders` by their SHA-256 digests. It uploads neither image.
 
+The [visual check](../../home/agents/scripts/visual_checks.py) records a fingerprint of its Python code, fixture, browser inspector, package manifest and lockfile in the assignment. A retry can reuse results while that fingerprint matches. If it changes or an old assignment lacks it, the worker waits. For an unpublished draft, send the assignment again with `deliver assign` to run fresh checks on the same commit.
+
 Set up the browser once from the Nix root on the worker Mac. Ordinary assignments can run without these dependencies.
 
 ```sh

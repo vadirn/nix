@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
-import blockquote
+import visual_checks
 from draft_preparation import require
 
 TOOLS = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -204,16 +204,14 @@ def once(checkout, revision, rule, install, file, carry, head, state):
             subprocess.run(["/bin/cp", "-cRp", tree, fresh], check=True, timeout=300)
             tree = fresh
         report = room / "report.xml"
-        if rule == blockquote.RULE:
-            require(tree.resolve() == tree, "Expected a fresh visual checkout")
-            with (tree / "crux-visual.ts").open("xb") as fixture:
-                fixture.write((blockquote.HERE / "fixture.ts").read_bytes())
+        visual = visual_checks.for_rule(rule)
+        if visual:
+            visual.prepare(tree)
         code, output = contained(
             room, command_for(rule, file, report), tree, rule.get("seconds", 600)
         )
-        if rule == blockquote.RULE:
-            require(code == 0, "Could not render the Crux item. " + output[-300:])
-            return {"code": code, "page": blockquote.page(room)}
+        if visual:
+            return {"code": code, "page": visual.rendered(room, code, output)}
         if code is None:
             return {"error": "The check ran out of time."}
         run = {"code": code, "output": output}
@@ -271,9 +269,15 @@ def run(checkout, revision, entry, install, key, state):
         require(
             all(p["method"] in METHODS for p in proofs), "Unsupported test evidence"
         )
+        visual = visual_checks.for_rule(rule)
+        if visual:
+            require(
+                entry == visual_checks.entry(visual),
+                "Visual checker changed. Reassign the work",
+            )
         tip = once(checkout, head, *args)
-        if rule == blockquote.RULE:
-            tip["version"], tip["renders"] = blockquote.inspect(
+        if visual:
+            tip["version"], tip["renders"] = visual.inspect(
                 tip["page"], head, state, TOOLS
             )
         base = (
@@ -294,7 +298,7 @@ def run(checkout, revision, entry, install, key, state):
         executed = len(seen)
         failed = [p["input"] for p in seen if p["outcome"] != "supported"]
         passed = not failed
-        notes.append(f"Chromium {tip['version']} checked {executed} quotations.")
+        notes.append(f"Chromium {tip['version']} checked {executed} views.")
         if failed:
             notes.append("Failed " + ", ".join(failed) + ".")
     elif "tests" in tip:

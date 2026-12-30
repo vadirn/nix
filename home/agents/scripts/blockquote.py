@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from draft_preparation import require
 
 HERE = Path(__file__).resolve().parents[1] / "delivery/blockquote"
+ASSETS = ("fixture.ts", "inspect.mjs", "package.json", "bun.lock")
 WORK = "CRUX-36"
 NAME = "blockquotes"
 RULE = {"run": ["bun", "./crux-visual.ts"], "visual": WORK}
@@ -23,27 +24,15 @@ CASES = {
 CONDITIONS = [{"kind": "visual", "text": text, "extra": []} for text in CASES.values()]
 
 
-def validate(work, rules, spec):
-    """Also check saved plans. Older workers let a JUnit test claim a render."""
-    checks = spec["checks"]
-    for entry in checks.values():
-        require(
-            all(p["method"] != "render" for p in entry.get("proofs", [])),
-            "Only the worker's browser can supply render evidence",
-        )
-    visual = [c for c in spec["conditions"] if c["kind"] == "visual"]
-    if work != WORK:
-        require(not visual and NAME not in checks, "Unsupported visual assignment")
-        return
-    require(
-        rules.get("checks", {}).get(NAME) == RULE
-        and rules.get("install") == spec["install"],
-        "No approved CRUX-36 visual check for this repository",
-    )
-    require(
-        visual == CONDITIONS and checks.get(NAME) == {"rule": RULE},
-        "Reassign CRUX-36 with the four worker-owned visual conditions",
-    )
+def prepare(tree):
+    require(tree.resolve() == tree, "Expected a fresh visual checkout")
+    with (tree / "crux-visual.ts").open("xb") as fixture:
+        fixture.write((HERE / "fixture.ts").read_bytes())
+
+
+def rendered(room, code, output):
+    require(code == 0, "Could not render the Crux item. " + output[-300:])
+    return page(room)
 
 
 def page(room):

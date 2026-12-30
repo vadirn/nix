@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -18,6 +19,7 @@ import delivery_worker as worker
 import draft_preparation as prep
 import test_preparation
 import test_worker
+import visual_checks
 from delivery_guard import Host
 
 POLICY = json.loads((blockquote.HERE.parent / "repositories.json").read_text())
@@ -34,6 +36,105 @@ class Assign(unittest.TestCase):
         self.checks = w.rules["repositories"]["demo/app"]["checks"]
         self.checks["blockquotes"] = CRUX["checks"]["blockquotes"]
         w.problem = "paused"
+
+    def private_checker(self):
+        folder = self.w.c.root / "checker"
+        shutil.copytree(
+            blockquote.HERE, folder, ignore=shutil.ignore_patterns("node_modules")
+        )
+        here = patch.object(blockquote, "HERE", folder)
+        here.start()
+        self.addCleanup(here.stop)
+        return folder
+
+    def test_changed_checker_cannot_reuse_settled_results_at_the_same_commit(self):
+        folder = self.private_checker()
+        w = self.w
+        w.problem = None
+        w.github.refuse_text = "pause"
+        request = w.request(work="CRUX-36", conditions=[], tests=[])
+        self.assertTrue(w.ask(request)["accepted"])
+        ref = w.job()["ref"]
+        policy = json.loads(w.claims()[0]["authority"])["policy"]
+        self.assertIn("pause", w.job()["attention"])
+        first = list(w.checked)
+        self.assertEqual(len(first), 2)
+        (folder / "unrelated").touch()
+        self.assertTrue(w.ask(action="retry", ref=ref)["accepted"])
+        self.assertIn("pause", w.job()["attention"])
+        self.assertEqual(w.checked, first)
+
+        with (folder / "inspect.mjs").open("a") as inspector:
+            inspector.write("\nconst threshold = 4;\n")
+        w.github.refuse_text = None
+        self.assertTrue(w.ask(action="retry", ref=ref)["accepted"])
+        self.assertEqual((w.github.pushed, w.github.created), (0, 0))
+        self.assertIn("Reassign", w.job()["attention"] or "")
+        self.assertEqual(w.checked, first)
+
+        self.assertTrue(w.ask(request)["accepted"])
+        self.assertNotEqual(w.job()["ref"], ref)
+        current = next(c for c in w.claims() if c["ref"] == w.job()["ref"])
+        self.assertNotEqual(json.loads(current["authority"])["policy"], policy)
+        self.assertEqual(len(w.checked), 4)
+        self.assertTrue(set(first).isdisjoint(w.checked[2:]))
+        self.assertEqual((w.github.pushed, w.github.created), (1, 1))
+
+    def test_identity_follows_the_checker_files_across_install_locations(self):
+        original = visual_checks.entry(blockquote)
+        folder = self.private_checker()
+        self.assertEqual(visual_checks.entry(blockquote), original)
+        for name in ("fixture.ts", "inspect.mjs", "bun.lock", "package.json"):
+            with self.subTest(name):
+                path = folder / name
+                content = path.read_bytes()
+                path.write_bytes(content + b"\n")
+                self.assertNotEqual(visual_checks.entry(blockquote), original)
+                path.write_bytes(content)
+        with (
+            patch.object(
+                visual_checks, "sources", return_value={"blockquote.py": "new"}
+            ),
+            self.assertRaisesRegex(ValueError, "changed during this pass"),
+        ):
+            visual_checks.entry(blockquote)
+
+    def test_crash_before_recording_a_saved_result_cannot_hide_a_checker_change(self):
+        folder = self.private_checker()
+        w = self.w
+        w.problem = None
+        with (
+            patch.object(Host, "finish_check", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            w.ask(work="CRUX-36", conditions=[], tests=[])
+        self.assertEqual(len(w.rows("SELECT * FROM delivery_receipt")), 1)
+        (folder / "fixture.ts").write_text("changed")
+        w.go()
+        self.assertIn("Reassign", w.job()["attention"])
+        self.assertEqual(len(w.checked), 1)
+        self.assertEqual(Host(w.path).checks(w.job()["ref"])[0]["state"], "running")
+        self.assertEqual((w.github.pushed, w.github.created), (0, 0))
+
+    def test_change_during_the_check_leaves_no_receipt(self):
+        folder = self.private_checker()
+        w = self.w
+        w.problem = None
+        w.during = lambda: (folder / "bun.lock").write_text("changed")
+        w.ask(work="CRUX-36", conditions=[], tests=[])
+        self.assertIn("Reassign", w.job()["attention"])
+        self.assertEqual(w.rows("SELECT * FROM delivery_receipt"), [])
+        self.assertEqual((w.github.pushed, w.github.created), (0, 0))
+
+    def test_checker_change_after_preparation_stops_the_push(self):
+        folder = self.private_checker()
+        w = self.w
+        w.problem = None
+        w.github.check_text = lambda *_: (folder / "inspect.mjs").write_text("changed")
+        w.ask(work="CRUX-36", conditions=[], tests=[])
+        self.assertIn("Reassign", w.job()["attention"])
+        self.assertEqual(len(w.checked), 2)
+        self.assertEqual((w.github.pushed, w.github.created), (0, 0))
 
     def test_only_the_work_item_adds_four_distinct_visual_claims(self):
         w = self.w
@@ -55,7 +156,8 @@ class Assign(unittest.TestCase):
 
     def test_no_browser_for_normal_work(self):
         self.w.problem = None
-        self.assertTrue(self.w.ask()["accepted"])
+        with patch.object(blockquote, "HERE", self.w.c.root / "missing"):
+            self.assertTrue(self.w.ask()["accepted"])
         self.assertNotIn("blockquotes", json.loads(self.w.job()["spec"])["checks"])
         self.assertEqual(self.w.github.created, 1)
 
@@ -80,14 +182,21 @@ class Assign(unittest.TestCase):
         self.assertFalse(w.claims())
 
     def test_legacy_render_plans_stop_even_on_resume(self):
+        self.w.ask(work="CRUX-36", conditions=[], tests=[])
+        unversioned = json.loads(self.w.job()["spec"])
+        del unversioned["checks"]["blockquotes"]["checker"]
+        with self.assertRaisesRegex(ValueError, "Reassign"):
+            visual_checks.validate(
+                "CRUX-36", self.w.rules["repositories"]["demo/app"], unversioned
+            )
         legacy = {
             "checks": {"old": {"proofs": [{"method": "render"}]}},
             "conditions": [],
         }
         with self.assertRaisesRegex(ValueError, "browser"):
-            blockquote.validate(None, CRUX, legacy)
+            visual_checks.validate(None, CRUX, legacy)
         with self.assertRaisesRegex(ValueError, "Reassign"):
-            blockquote.validate(
+            visual_checks.validate(
                 "CRUX-36",
                 CRUX,
                 {"checks": {}, "conditions": [], "install": CRUX["install"]},
@@ -151,16 +260,17 @@ class Measurements(unittest.TestCase):
                 blockquote,
                 "inspect",
                 side_effect=subprocess.TimeoutExpired("browser", 60),
-            ),
+            ) as inspect,
         ):
             passed, receipt = runner.run(
                 None,
                 {"head": "tip", "mergeBase": "base"},
-                {"rule": blockquote.RULE},
+                visual_checks.entry(blockquote),
                 None,
                 "key",
                 None,
             )
+        inspect.assert_called_once()
         self.assertFalse(passed)
         self.assertTrue(receipt["unfinished"])
         self.assertEqual(receipt["proof"], [])
@@ -249,7 +359,7 @@ class Trial(unittest.TestCase):
         ref = job["ref"]
         _, grant, current = w.claim(ref)
         spec = json.loads(job["spec"])
-        blockquote.validate(grant["work"], CRUX, spec)
+        visual_checks.validate(grant["work"], CRUX, spec)
         w.settle_checks(job, spec, "author", current, "main")
         w.check = Mock(side_effect=AssertionError("settled check repeated"))
         w.settle_checks(job, spec, "author", current, "main")

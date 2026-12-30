@@ -18,12 +18,12 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-import blockquote
 import check_runner
 import deliver
 import independent_review
 import reconsider
 import stage_recovery as stages
+import visual_checks
 from delivery_guard import DraftPlan, Grant, Host, Snapshot, review_binding, write
 from draft_preparation import require, revision
 
@@ -416,9 +416,7 @@ class Worker:
 
         checks = check_runner.plan(rules, request["tests"], exists)
         names = {c["text"] for c in conditions}
-        if request.get("work") == blockquote.WORK:
-            conditions.extend(blockquote.CONDITIONS)
-            checks[blockquote.NAME] = {"rule": blockquote.RULE}
+        visual_checks.add(request.get("work"), conditions, checks)
         require(
             conditions and len({c["text"] for c in conditions}) == len(conditions),
             "list each condition once",
@@ -448,7 +446,7 @@ class Worker:
             "install": rules.get("install"),
             "draft": draft,
         }
-        blockquote.validate(request.get("work"), rules, spec)
+        visual_checks.validate(request.get("work"), rules, spec)
         return spec
 
     def make_room(self, snapshot, principal, turn, ref):
@@ -639,6 +637,15 @@ class Worker:
             raise Withdrawn
         return row, json.loads(row["authority"]), Snapshot(**json.loads(row["binding"]))
 
+    def confirm(self, ref, spec):
+        """Reject withdrawals and stale evidence before relying on a saved check."""
+        _, grant, current = self.claim(ref)
+        visual_checks.validate(
+            grant.get("work"),
+            self.rules["repositories"].get(current.repository, {}),
+            spec,
+        )
+
     def advance(self, job):
         ref, spec = job["ref"], json.loads(job["spec"])
         _, grant, current = self.claim(ref)
@@ -646,11 +653,6 @@ class Worker:
         require(
             grant["plan"]["build"] == self.rules["sdlc"],
             "the approved sdlc build changed since this was assigned",
-        )
-        blockquote.validate(
-            grant.get("work"),
-            self.rules["repositories"].get(current.repository, {}),
-            spec,
         )
         self.settle_checks(job, spec, actor, current, base_branch)
         remote = self.github(
@@ -662,8 +664,7 @@ class Worker:
         (folder / "pr.partial").unlink(missing_ok=True)
 
         def unless_withdrawn(step, *args):
-            """Look for a withdrawal right before a step that others can see."""
-            self.claim(ref)
+            self.confirm(ref, spec)
             return step(*args)
 
         def push(head):
@@ -701,6 +702,7 @@ class Worker:
 
     def settle_checks(self, job, spec, actor, current, base_branch):
         ref = job["ref"]
+        self.confirm(ref, spec)
         approved = self.rules["repositories"].get(current.repository, {})
         if any(check["state"] == "waiting" for check in self.host.checks(ref)):
             # The change is committed. This records the edit and opens every check.
@@ -709,7 +711,7 @@ class Worker:
         for check in self.host.checks(ref):
             if check["state"] in ("passed", "failed"):
                 continue
-            self.claim(ref)
+            self.confirm(ref, spec)
             key = check["id"]
             saved = self.rows("SELECT * FROM delivery_receipt WHERE id=?", key)
             if not saved:
@@ -741,6 +743,7 @@ class Worker:
                     key,
                     self.state,
                 )
+                self.confirm(ref, spec)
                 require(
                     not receipt.get("unfinished"),
                     f"the check “{check['name']}” could not run. {receipt['summary']}",
