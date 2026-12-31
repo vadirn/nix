@@ -3,14 +3,37 @@
   "repositories": {
     "vadirn/crux": {
       "install": ["bun", "install", "--frozen-lockfile", "--ignore-scripts"],
+      "visualTriggers": {
+        "crux.markdown.blockquotes": {
+          "work": ["CRUX-36"],
+          "paths": [
+            "src/app.css",
+            "src/lib/markdown.ts",
+            "src/routes/i/[ref]/+page.svelte",
+            "src/lib/components/Emissions.svelte"
+          ]
+        }
+      },
       "checks": {
+        "blockquotes": {
+          "run": ["bun", "./crux-visual.ts"],
+          "visual": "crux.markdown.blockquotes"
+        },
         "types": {
           "run": ["bun", "run", "check"],
           "always": true,
           "note": "The full suite runs in CI, not here."
         },
         "tests": {
-          "run": ["bun", "test", "--reporter", "junit", "--reporter-outfile", "{report}", "./{file}"],
+          "run": [
+            "bun",
+            "test",
+            "--reporter",
+            "junit",
+            "--reporter-outfile",
+            "{report}",
+            "./{file}"
+          ],
           "always": false,
           "files": ["test/*.test.ts", "test/harness.ts", "test/fixtures/*"]
         }

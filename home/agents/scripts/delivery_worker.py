@@ -23,6 +23,7 @@ import deliver
 import independent_review
 import reconsider
 import stage_recovery as stages
+import visual_checks
 from delivery_guard import DraftPlan, Grant, Host, Snapshot, review_binding, write
 from draft_preparation import require, revision
 
@@ -31,7 +32,7 @@ POLICY = "home/agents/delivery/repositories.json"
 FIELDS = (
     "url,number,state,isDraft,baseRefName,baseRefOid,headRefName,headRefOid,title,body"
 )
-KINDS = {"fix", "behavior", "refactor", "visual"}
+KINDS = {"fix", "behavior", "refactor"}
 EXTRA = {"agreement", "recovery"}
 TOOLS = ("git", "gh", "codex", "trinket-next", "trinket-git-message")
 FRESH = 86400
@@ -326,12 +327,12 @@ class Worker:
         found = revision(snapshot, base_branch)
         require(found["paths"], "nothing to deliver")
 
-        spec = self.specification(request, rules, found, checkout)
-        digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
         work = request.get("work")
         require(
             work is None or re.fullmatch(r"[A-Z]+-[A-Z0-9]+", work), "wrong work item"
         )
+        spec = self.specification(request, rules, found, checkout)
+        digest = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
         ref = (
             f"{work or branch.split('/')[-1]}-"
             + (
@@ -357,13 +358,14 @@ class Worker:
             ),
         )
         for job in self.rows(
-            """SELECT j.*,c.binding FROM delivery_job j JOIN claim c USING(ref)
+            """SELECT j.*,c.binding,c.authority FROM delivery_job j JOIN claim c USING(ref)
             WHERE c.phase!='cancelled'"""
         ):
             bound = json.loads(job["binding"]) | {"pr": None}
             again = job["attention"] and job["turn"] != turn
             if (
                 bound == asdict(snapshot)
+                and json.loads(job["authority"]).get("work") == work
                 and json.loads(job["spec"]) == spec
                 and not again
             ):
@@ -407,8 +409,6 @@ class Worker:
             conditions.append(
                 {"text": item["text"], "kind": item["kind"], "extra": extra}
             )
-        names = [c["text"] for c in conditions]
-        require(names and len(set(names)) == len(names), "list each condition once")
         head = found["head"]
 
         def exists(path):
@@ -416,6 +416,16 @@ class Worker:
             return entry.startswith("100")
 
         checks = check_runner.plan(rules, request["tests"], exists)
+        names = {c["text"] for c in conditions}
+        required = visual_checks.plan(
+            request.get("work"), rules, str(checkout), found["base"], head
+        )
+        conditions.extend(required["conditions"])
+        checks.update(required["checks"])
+        require(
+            conditions and len({c["text"] for c in conditions}) == len(conditions),
+            "list each condition once",
+        )
         for entry in checks.values():
             for proof in entry.get("proofs", []):
                 require(
@@ -434,13 +444,15 @@ class Worker:
                 part["files"] and set(part["files"]) <= set(found["paths"]),
                 "a guide part names a file this change does not touch",
             )
-        return {
+        spec = {
             "conditions": conditions,
             "exclusions": lines(request.get("exclusions", []), "exclusions"),
             "checks": checks,
             "install": rules.get("install"),
             "draft": draft,
         }
+        visual_checks.validate(required, spec)
+        return spec
 
     def make_room(self, snapshot, principal, turn, ref):
         """One author may correct an unpublished assignment. A withdrawn one needs new words."""
@@ -630,6 +642,18 @@ class Worker:
             raise Withdrawn
         return row, json.loads(row["authority"]), Snapshot(**json.loads(row["binding"]))
 
+    def confirm(self, ref, spec):
+        """Reject withdrawals and stale evidence before relying on a saved check."""
+        _, grant, current = self.claim(ref)
+        required = visual_checks.plan(
+            grant.get("work"),
+            self.rules["repositories"].get(current.repository, {}),
+            current.checkout,
+            current.base,
+            current.head,
+        )
+        visual_checks.validate(required, spec)
+
     def advance(self, job):
         ref, spec = job["ref"], json.loads(job["spec"])
         _, grant, current = self.claim(ref)
@@ -648,8 +672,7 @@ class Worker:
         (folder / "pr.partial").unlink(missing_ok=True)
 
         def unless_withdrawn(step, *args):
-            """Look for a withdrawal right before a step that others can see."""
-            self.claim(ref)
+            self.confirm(ref, spec)
             return step(*args)
 
         def push(head):
@@ -687,6 +710,7 @@ class Worker:
 
     def settle_checks(self, job, spec, actor, current, base_branch):
         ref = job["ref"]
+        self.confirm(ref, spec)
         approved = self.rules["repositories"].get(current.repository, {})
         if any(check["state"] == "waiting" for check in self.host.checks(ref)):
             # The change is committed. This records the edit and opens every check.
@@ -695,7 +719,7 @@ class Worker:
         for check in self.host.checks(ref):
             if check["state"] in ("passed", "failed"):
                 continue
-            self.claim(ref)
+            self.confirm(ref, spec)
             key = check["id"]
             saved = self.rows("SELECT * FROM delivery_receipt WHERE id=?", key)
             if not saved:
@@ -727,6 +751,7 @@ class Worker:
                     key,
                     self.state,
                 )
+                self.confirm(ref, spec)
                 require(
                     not receipt.get("unfinished"),
                     f"the check “{check['name']}” could not run. {receipt['summary']}",

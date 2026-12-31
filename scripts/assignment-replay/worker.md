@@ -16,6 +16,35 @@ Assignments follow [this format](../../home/agents/skills/deliver/references/ass
 
 Each check gets a fresh copy of one commit. `assertion-red` and `comparison` also run on the merge base, with the test files carried over. The macOS sandbox lets the command read the system and its copy, write only its copy and use no network. It can still see that a file outside exists, and its size, but not read it. Dependencies install in an earlier step that can reach the web over HTTPS, but nothing on this Mac and not the home folder. The check then runs on fresh copies of the files, so nothing that step left running can read them. Only an `AssertionError` counts as failing for the right reason. The `input` text is the author's word: the runner cannot see what a test passes in.
 
+## Visual checks for Crux
+
+The [Crux policy](../../home/agents/delivery/repositories.json) selects `crux.markdown.blockquotes` for `CRUX-36` or for a change to any of these files.
+
+- `src/lib/markdown.ts` renders Markdown.
+- `src/routes/i/[ref]/+page.svelte` displays the item body.
+- `src/lib/components/Emissions.svelte` displays the log.
+- `src/app.css` styles both views. Any change to this file runs the check.
+
+The worker compares committed paths with the merge base of the immediate parent and includes both sides of renames. It runs the check once even when several paths and the work reference match. A test-only change on top of a styling branch skips the browser. Keep the actual ticket on each assignment. The worker checks the current selection again on resume.
+
+The check adds four separate conditions. It renders a synthetic item through Crux's Markdown and Svelte code in the usual offline check sandbox. Only a bounded static page with inline styles and fonts leaves that copy. After the worker discards the copy, its own Playwright installation opens the page in sandboxed Chromium. Each theme gets a fresh offline context with page scripts, service workers and requests disabled. No app server runs.
+
+The [inspector](../../home/agents/delivery/blockquote/inspect.mjs) measures a quotation between two aligned paragraphs in the body and a log entry at 700 × 450. Each needs at least 8 px of indent. The line must contrast with both the page and the quotation fill by at least 3 to 1 along 90% of its sampled height.
+
+To measure the text against its own background, the inspector takes a second screenshot with the letters hidden. It compares the same pixels in both images and keeps only the original. The text must fit, and the letters must change pixels by at least 3 to 1 across a fifth of each text span. These thresholds apply to this fixture and its typeface.
+
+Missing markup, fonts or screenshots leave the check unfinished. A rendered page that misses the thresholds fails the check. The worker binds each observation to the checked commit. Its receipt names two private screenshots under `~/Library/Application Support/Deliver/renders` by their SHA-256 digests. It uploads neither image.
+
+The [visual check](../../home/agents/scripts/visual_checks.py) records a fingerprint of its Python code, fixture, browser inspector, package manifest and lockfile in the assignment. A retry can reuse results while that fingerprint matches. If it changes or an old assignment lacks it, the worker waits. For an unpublished draft, send the assignment again with `deliver assign` to run fresh checks on the same commit.
+
+Set up the browser once from the Nix root on the worker Mac. Ordinary assignments can run without these dependencies.
+
+```sh
+cd home/agents/delivery/blockquote
+bun install --frozen-lockfile --ignore-scripts
+node node_modules/playwright-core/cli.js install chromium --only-shell
+```
+
 ## Design advice
 
 The author records three short observations in `lessons` before leaving the chat. The worker stores them in the private delivery database, separate from the draft text, verification and independent review. Older assignments without this field keep their original behavior.
@@ -57,3 +86,5 @@ For these, finish the draft by hand, then withdraw the assignment.
 ## Test
 
 From the Nix root, run `python3 -B -m unittest discover -s scripts/assignment-replay -p 'test_*.py'`. GitHub, the reviewer and the Trinket client are stand-ins. The check runner's tests use the real sandbox.
+
+To include the visual trial, set `CRUX_VISUAL_TRIAL="$HOME/Documents/crux"` for that command. It needs the pinned Crux commit, the browser above and the approved SDLC package installed locally. The trial runs the worker's checks on temporary commits, passes the receipts directly to the installed preparation program and checks that incomplete or stale evidence blocks the draft. It never invokes a live delivery.
