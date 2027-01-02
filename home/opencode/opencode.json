@@ -2,15 +2,34 @@
   "$schema": "https://opencode.ai/config.json",
   "model": "fireworks-ai/accounts/fireworks/models/glm-5p2",
   "mcp": {
-    "crux": {
-      "type": "remote",
-      "url": "https://crux.vadirn.io/mcp",
-      "enabled": true
-    },
-    "firecrawl": {
-      "type": "remote",
-      "url": "https://mcp.firecrawl.dev/v2/mcp-oauth",
-      "enabled": true
+    "servers": {
+      "crux": {
+        "type": "remote",
+        "url": "https://crux.vadirn.io/mcp"
+      },
+      "firecrawl": {
+        "type": "remote",
+        "url": "https://mcp.firecrawl.dev/v2/mcp-oauth"
+      },
+      "solidcraft": {
+        "type": "local",
+        "command": ["/Applications/SolidCraft.app/Contents/MacOS/solidcraft-cli", "mcp"]
+      },
+      "bleed": {
+        "type": "local",
+        "command": ["/Applications/Bleed.app/Contents/Helpers/bleed", "mcp", "--local"]
+      },
+      "trinket": {
+        "type": "local",
+        "command": ["/Users/vadim/.local/bin/trinket", "mcp"]
+      },
+      "bloody-prs": {
+        "type": "local",
+        "command": [
+          "/Users/vadim/Documents/bloody-prs/app/build/Bloody PRs.app/Contents/MacOS/bloody-prs",
+          "mcp"
+        ]
+      }
     }
   }
 }
