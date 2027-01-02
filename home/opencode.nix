@@ -8,5 +8,6 @@ in {
   # hooky/hooks.json. Both are linked out of the store, so an edit takes effect
   # without a rebuild.
   home.file.".config/opencode/plugins/hooky".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/opencode/plugins/hooky";
+  home.file.".config/opencode/plugins/direnv".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/opencode/plugins/direnv";
   xdg.configFile."hooky/opencode/hooks.json".source = config.lib.file.mkOutOfStoreSymlink "${homeDirectory}/nix/home/opencode/hooky/hooks.json";
 }

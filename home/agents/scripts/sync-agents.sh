@@ -25,6 +25,8 @@ LINKS=(
   ".agents/skills/mac|home/agents/skills"
   ".config/opencode/opencode.json|home/opencode/opencode.json"
   ".config/opencode/AGENTS.md|home/agents/AGENTS.md"
+  ".config/opencode/plugins/hooky|home/opencode/plugins/hooky"
+  ".config/opencode/plugins/direnv|home/opencode/plugins/direnv"
 )
 
 for entry in "${LINKS[@]}"; do
